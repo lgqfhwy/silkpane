@@ -805,6 +805,7 @@ func (a *App) renderSlideStrip(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 
 // SlideStageView renders only the active PPTX slide filling the full viewport (for 1:1 slide export & tests).
 func (a *App) SlideStageView(c *ui.Context) {
+	c.SetTheme(paperTheme)
 	doc := a.activeDoc()
 	if doc == nil || doc.Deck == nil || len(doc.Deck.Slides) == 0 {
 		return
@@ -814,7 +815,7 @@ func (a *App) SlideStageView(c *ui.Context) {
 	}
 	slide := doc.Deck.Slides[doc.SlideIdx]
 	stageBaseW, stageBaseH := doc.Deck.StageSize()
-	pal := theme.Get(a.preset)
+	pal := theme.Default()
 	winW, winH := c.Size()
 	scale := min(winW/stageBaseW, winH/stageBaseH)
 	ui.Box(c.Key("pure-slide-stage")).Width(stageBaseW * scale).Height(stageBaseH * scale).Draw(func(p *ui.Painter, r ui.Rect) {

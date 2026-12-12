@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/lgqfhwy/silkpane/internal/theme"
+	"github.com/lgqfhwy/silkpane/internal/platform/osutil"
 	"github.com/lgqfhwy/silkpane/internal/ui/shell"
 )
 
@@ -38,6 +38,28 @@ func main() {
 		}
 		sep := func() *mygo.MenuItem { return &mygo.MenuItem{Type: mygo.MenuItemSeparator} }
 
+		fileSubmenu := []*mygo.MenuItem{
+			{Label: "New Markdown", Click: on(func() { app.NewBlank(shell.KindMarkdown) })},
+			{Label: "New Word (.docx)", Click: on(func() { app.NewBlank(shell.KindWord) })},
+			{Label: "New Excel (.xlsx)", Click: on(func() { app.NewBlank(shell.KindExcel) })},
+			{Label: "New PowerPoint (.pptx)", Click: on(func() { app.NewBlank(shell.KindPPT) })},
+			sep(),
+		}
+		if osutil.SupportsUnifiedOpen {
+			fileSubmenu = append(fileSubmenu, &mygo.MenuItem{Label: "Open…", Accelerator: "CmdOrCtrl+O", Click: on(app.OpenDialog)})
+		} else {
+			fileSubmenu = append(fileSubmenu,
+				&mygo.MenuItem{Label: "Open File…", Accelerator: "CmdOrCtrl+O", Click: on(app.OpenDialog)},
+				&mygo.MenuItem{Label: "Open Folder…", Click: on(app.OpenFolderDialog)},
+			)
+		}
+		fileSubmenu = append(fileSubmenu,
+			&mygo.MenuItem{Label: "Save", Accelerator: "CmdOrCtrl+S", Click: on(func() { app.SaveActive(false) })},
+			&mygo.MenuItem{Label: "Save As…", Accelerator: "CmdOrCtrl+Shift+S", Click: on(func() { app.SaveActive(true) })},
+			sep(),
+			&mygo.MenuItem{Label: "Export Vector PDF…", Accelerator: "CmdOrCtrl+Shift+E", Click: on(app.ExportActivePDF)},
+		)
+
 		// Clean native OS Menu Bar
 		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 			{
@@ -52,20 +74,8 @@ func main() {
 				},
 			},
 			{
-				Label: "File",
-				Submenu: []*mygo.MenuItem{
-					{Label: "New Markdown", Click: on(func() { app.NewBlank(shell.KindMarkdown) })},
-					{Label: "New Word (.docx)", Click: on(func() { app.NewBlank(shell.KindWord) })},
-					{Label: "New Excel (.xlsx)", Click: on(func() { app.NewBlank(shell.KindExcel) })},
-					{Label: "New PowerPoint (.pptx)", Click: on(func() { app.NewBlank(shell.KindPPT) })},
-					sep(),
-					{Label: "Open…", Accelerator: "CmdOrCtrl+O", Click: on(app.OpenDialog)},
-					{Label: "Open Folder…", Click: on(app.OpenFolderDialog)},
-					{Label: "Save", Accelerator: "CmdOrCtrl+S", Click: on(func() { app.SaveActive(false) })},
-					{Label: "Save As…", Accelerator: "CmdOrCtrl+Shift+S", Click: on(func() { app.SaveActive(true) })},
-					sep(),
-					{Label: "Export Vector PDF…", Accelerator: "CmdOrCtrl+Shift+E", Click: on(app.ExportActivePDF)},
-				},
+				Label:   "File",
+				Submenu: fileSubmenu,
 			},
 			{
 				Label: "Edit",
@@ -85,11 +95,6 @@ func main() {
 					{Label: "Command Palette", Accelerator: "CmdOrCtrl+K", Click: on(app.OpenPalette)},
 					{Label: "Toggle Sidebar", Accelerator: "CmdOrCtrl+Shift+L", Click: on(app.ToggleSidebar)},
 					{Label: "Search Files", Accelerator: "CmdOrCtrl+Shift+F", Click: on(app.ToggleFileSearch)},
-					sep(),
-					{Label: "Theme: Paper", Click: on(func() { app.SetThemePreset(theme.Paper) })},
-					{Label: "Theme: Newsprint", Click: on(func() { app.SetThemePreset(theme.Newsprint) })},
-					{Label: "Theme: Minimal", Click: on(func() { app.SetThemePreset(theme.Minimal) })},
-					{Label: "Theme: Night", Click: on(func() { app.SetThemePreset(theme.Night) })},
 				},
 			},
 		}))

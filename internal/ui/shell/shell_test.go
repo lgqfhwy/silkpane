@@ -26,7 +26,7 @@ import (
 	"github.com/lgqfhwy/silkpane/internal/ui/shell"
 )
 
-func TestFullUIAllViewsAndThemes(t *testing.T) {
+func TestFullUIAllViews(t *testing.T) {
 	var pdfPath string
 	if runtime.GOOS == "darwin" {
 		pdfPath = filepath.Join(t.TempDir(), "ui_test.pdf")
@@ -38,130 +38,127 @@ func TestFullUIAllViewsAndThemes(t *testing.T) {
 		}
 	}
 
-	for _, preset := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-		t.Run(theme.Get(preset).Name, func(t *testing.T) {
-			app := shell.NewApp()
-			app.SetThemePreset(preset)
-			tt := ui.NewTester(app.View, 1180, 780)
-			if _, ok := tt.Find("Silkpane"); !ok {
-				t.Fatal("welcome screen did not render Silkpane title")
-			}
-			checkSidebar := func() {
-				tt.Frame()
-				app.ToggleSidebar()
-				tt.Frame()
-				app.ToggleSidebar()
-				tt.Frame()
-			}
-			checkSidebar()
-			for _, kind := range []shell.DocKind{
-				shell.KindMarkdown, shell.KindWord, shell.KindExcel, shell.KindPPT,
-				shell.KindTXT, shell.KindJSON, shell.KindHTML, shell.KindCode,
-			} {
-				app.NewSample(kind)
-				checkSidebar()
-			}
-			if pdfPath != "" {
-				app.OpenPath(pdfPath)
-				checkSidebar()
-			}
-			app.OpenPalette()
-			tt.Frame()
-			for _, next := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-				app.SetThemePreset(next)
-				tt.Frame()
-			}
-			img := tt.Image()
-			if img == nil || img.Bounds().Dx() != 1180 || img.Bounds().Dy() != 780 {
-				t.Fatalf("unexpected rendered frame image: %v", img)
-			}
-		})
+	app := shell.NewApp()
+	tt := ui.NewTester(app.View, 1180, 780)
+	if _, ok := tt.Find("Silkpane"); !ok {
+		t.Fatal("welcome screen did not render Silkpane title")
+	}
+	checkSidebar := func() {
+		tt.Frame()
+		app.ToggleSidebar()
+		tt.Frame()
+		app.ToggleSidebar()
+		tt.Frame()
+	}
+	checkSidebar()
+	for _, kind := range []shell.DocKind{
+		shell.KindMarkdown, shell.KindWord, shell.KindExcel, shell.KindPPT,
+		shell.KindTXT, shell.KindJSON, shell.KindHTML, shell.KindCode,
+	} {
+		app.NewSample(kind)
+		checkSidebar()
+	}
+	if pdfPath != "" {
+		app.OpenPath(pdfPath)
+		checkSidebar()
+	}
+	app.OpenPalette()
+	tt.Frame()
+	field, ok := tt.AccessByRole(ui.RoleComboBox, "Command Palette")
+	if !ok || strings.Contains(strings.ToLower(field.Placeholder), "theme") {
+		t.Fatalf("unexpected command prompt %q", field.Placeholder)
+	}
+	tt.Type("theme")
+	tt.Frame()
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleOption {
+			t.Fatalf("unexpected theme command %q", node.Name)
+		}
+	}
+	img := tt.Image()
+	if img == nil || img.Bounds().Dx() != 1180 || img.Bounds().Dy() != 780 {
+		t.Fatalf("unexpected rendered frame image: %v", img)
 	}
 }
 
-func TestWindowChromeAcrossThemes(t *testing.T) {
-	for _, preset := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-		t.Run(theme.Get(preset).Name, func(t *testing.T) {
-			const w, h = 1000, 640
-			app := shell.NewApp()
-			app.SetThemePreset(preset)
-			app.NewSample(shell.KindMarkdown)
-			app.NewSample(shell.KindPPT)
-			tt := ui.NewTester(app.View, w, h)
-			bounds := func(label string) ui.Rect {
-				t.Helper()
-				r, ok := tt.Find(label)
-				if !ok {
-					t.Fatalf("missing %q", label)
-				}
-				return r
+func TestWindowChrome(t *testing.T) {
+	const w, h = 1000, 640
+	app := shell.NewApp()
+	app.NewSample(shell.KindMarkdown)
+	app.NewSample(shell.KindPPT)
+	tt := ui.NewTester(app.View, w, h)
+	bounds := func(label string) ui.Rect {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %q", label)
+		}
+		return r
+	}
+	for _, tb := range []ui.TitleBar{{}, {Left: 76, Height: 44, Right: 18}} {
+		tt.SetTitleBar(tb)
+		barH := max(float32(26), tb.Height)
+		closed := bounds("Document title bar")
+		tt.Move(w-50, 100)
+		if _, ok := tt.Find("Toggle sidebar"); ok {
+			t.Fatal("collapsed toggle visible at rest")
+		}
+		tt.Move(w/2, barH/2)
+		if closed != (ui.Rect{W: w, H: barH}) || bounds("Toggle sidebar") != (ui.Rect{X: w - tb.Right - 14 - 24, Y: (barH - 24) / 2, W: 24, H: 24}) {
+			t.Fatalf("closed title bar %+v, toggle %+v, insets %+v", closed, bounds("Toggle sidebar"), tb)
+		}
+		toggle, ok := tt.AccessByRole(ui.RoleToggleButton, "Toggle sidebar")
+		if !ok || toggle.Checked || toggle.Description != "Toggle Sidebar (⌘⇧L)" || tt.HasText("☰") {
+			t.Fatal("collapsed sidebar control lacks its vector glyph or tooltip")
+		}
+		clickCodeControl(t, tt, "Toggle sidebar")
+		panel, handle := bounds("Files sidebar"), bounds("Resize sidebar")
+		if panel != (ui.Rect{W: 270, H: h}) || handle != (ui.Rect{X: 266, W: 4, H: h}) {
+			t.Fatalf("split must cover both window edges: panel %+v, handle %+v", panel, handle)
+		}
+		side, main := bounds("Sidebar title bar"), bounds("Document title bar")
+		if side != (ui.Rect{W: panel.W - 1, H: barH}) || main != (ui.Rect{X: panel.W, W: w - panel.W, H: barH}) {
+			t.Fatalf("open title bars %+v %+v, insets %+v", side, main, tb)
+		}
+		if toggle, ok := tt.AccessByRole(ui.RoleToggleButton, "Toggle sidebar"); !ok || !toggle.Checked {
+			t.Fatal("open sidebar toggle missing its checked state")
+		}
+		if tabs := bounds("Document tabs"); tabs != (ui.Rect{X: main.X, Y: barH, W: main.W, H: 26}) {
+			t.Fatalf("tab bar outside main pane: %+v", tabs)
+		}
+		if tt.HasText("MD") {
+			t.Fatal("format badge in tab bar")
+		}
+		if title := bounds("Document actions"); title.X+title.W/2 != main.X+main.W/2 {
+			t.Fatalf("uncentered title: %+v", title)
+		}
+		header, heading, mode, search := bounds("Sidebar header"), bounds("FILES"), bounds("Switch to Outline"), bounds("Toggle file search")
+		if header.Y != barH || header.H != 34 || mode.X != 10 || search.X+search.W != side.W-10 || mode.Y+mode.H/2 != header.Y+17 || mode.Y != search.Y || heading.Y+heading.H/2 != header.Y+17 || heading.X+heading.W/2 != side.W/2 {
+			t.Fatalf("FILES heading %+v is off center in %+v", heading, side)
+		}
+		footer, status := bounds("Workspace footer"), bounds("Document status bar")
+		if footer != (ui.Rect{Y: h - 30, W: panel.W - 1, H: 30}) || status != (ui.Rect{X: panel.W, Y: h - 30, W: w - panel.W, H: 30}) {
+			t.Fatalf("bottom bars do not align: footer %+v, status %+v", footer, status)
+		}
+		content := bounds("Document area")
+		if content != (ui.Rect{X: main.X, Y: barH + 26, W: main.W, H: status.Y - barH - 26}) {
+			t.Fatalf("unexpected document area %+v", content)
+		}
+		clickCodeControl(t, tt, "▶ Present")
+		if content := bounds("Document area"); content != (ui.Rect{W: w, H: h}) {
+			t.Fatalf("presenter area %+v", content)
+		}
+		for _, label := range []string{"Files sidebar", "Resize sidebar", "Toggle sidebar", "Document title bar", "Workspace footer", "Document status bar"} {
+			if _, ok := tt.Find(label); ok {
+				t.Fatalf("%q visible during presentation", label)
 			}
-			for _, tb := range []ui.TitleBar{{}, {Left: 76, Height: 44, Right: 18}} {
-				tt.SetTitleBar(tb)
-				barH := max(float32(26), tb.Height)
-				closed := bounds("Document title bar")
-				tt.Move(w-50, 100)
-				if _, ok := tt.Find("Toggle sidebar"); ok {
-					t.Fatal("collapsed toggle visible at rest")
-				}
-				tt.Move(w/2, barH/2)
-				if closed != (ui.Rect{W: w, H: barH}) || bounds("Toggle sidebar") != (ui.Rect{X: w - tb.Right - 14 - 24, Y: (barH - 24) / 2, W: 24, H: 24}) {
-					t.Fatalf("closed title bar %+v, toggle %+v, insets %+v", closed, bounds("Toggle sidebar"), tb)
-				}
-				toggle, ok := tt.AccessByRole(ui.RoleToggleButton, "Toggle sidebar")
-				if !ok || toggle.Checked || toggle.Description != "Toggle Sidebar (⌘⇧L)" || tt.HasText("☰") {
-					t.Fatal("collapsed sidebar control lacks its vector glyph or tooltip")
-				}
-				clickCodeControl(t, tt, "Toggle sidebar")
-				panel, handle := bounds("Files sidebar"), bounds("Resize sidebar")
-				if panel != (ui.Rect{W: 270, H: h}) || handle != (ui.Rect{X: 266, W: 4, H: h}) {
-					t.Fatalf("split must cover both window edges: panel %+v, handle %+v", panel, handle)
-				}
-				side, main := bounds("Sidebar title bar"), bounds("Document title bar")
-				if side != (ui.Rect{W: panel.W - 1, H: barH}) || main != (ui.Rect{X: panel.W, W: w - panel.W, H: barH}) {
-					t.Fatalf("open title bars %+v %+v, insets %+v", side, main, tb)
-				}
-				if toggle, ok := tt.AccessByRole(ui.RoleToggleButton, "Toggle sidebar"); !ok || !toggle.Checked {
-					t.Fatal("open sidebar toggle missing its checked state")
-				}
-				if tabs := bounds("Document tabs"); tabs != (ui.Rect{X: main.X, Y: barH, W: main.W, H: 26}) {
-					t.Fatalf("tab bar outside main pane: %+v", tabs)
-				}
-				if tt.HasText("MD") {
-					t.Fatal("format badge in tab bar")
-				}
-				if title := bounds("Document actions"); title.X+title.W/2 != main.X+main.W/2 {
-					t.Fatalf("uncentered title: %+v", title)
-				}
-				header, heading, mode, search := bounds("Sidebar header"), bounds("FILES"), bounds("Switch to Outline"), bounds("Toggle file search")
-				if header.Y != barH || header.H != 34 || mode.X != 10 || search.X+search.W != side.W-10 || mode.Y+mode.H/2 != header.Y+17 || mode.Y != search.Y || heading.Y+heading.H/2 != header.Y+17 || heading.X+heading.W/2 != side.W/2 {
-					t.Fatalf("FILES heading %+v is off center in %+v", heading, side)
-				}
-				footer, status := bounds("Workspace footer"), bounds("Document status bar")
-				if footer != (ui.Rect{Y: h - 30, W: panel.W - 1, H: 30}) || status != (ui.Rect{X: panel.W, Y: h - 30, W: w - panel.W, H: 30}) {
-					t.Fatalf("bottom bars do not align: footer %+v, status %+v", footer, status)
-				}
-				content := bounds("Document area")
-				if content != (ui.Rect{X: main.X, Y: barH + 26, W: main.W, H: status.Y - barH - 26}) {
-					t.Fatalf("unexpected document area %+v", content)
-				}
-				clickCodeControl(t, tt, "▶ Present")
-				if content := bounds("Document area"); content != (ui.Rect{W: w, H: h}) {
-					t.Fatalf("presenter area %+v", content)
-				}
-				for _, label := range []string{"Files sidebar", "Resize sidebar", "Toggle sidebar", "Document title bar", "Workspace footer", "Document status bar"} {
-					if _, ok := tt.Find(label); ok {
-						t.Fatalf("%q visible during presentation", label)
-					}
-				}
-				tt.Key(0, ui.KeyEscape)
-				tt.Frame()
-				if bounds("Files sidebar") != panel {
-					t.Fatal("presentation did not restore the sidebar")
-				}
-				tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
-			}
-		})
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if bounds("Files sidebar") != panel {
+			t.Fatal("presentation did not restore the sidebar")
+		}
+		tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
 	}
 }
 
@@ -361,7 +358,7 @@ func TestRenderPPTXComparison(t *testing.T) {
 	}
 }
 
-func TestCodeFilesAndThemes(t *testing.T) {
+func TestCodeFiles(t *testing.T) {
 	app := shell.NewApp()
 	app.ToggleSidebar()
 	tt := ui.NewTester(app.View, 1180, 780)
@@ -394,13 +391,10 @@ func TestCodeFilesAndThemes(t *testing.T) {
 				t.Fatalf("incorrect code setup for %s (kind %v, language %q)", tc.name, doc.Kind, doc.CodeLang)
 			}
 			app.OpenPath(path)
-			for _, preset := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-				app.SetThemePreset(preset)
-				tt.Frame()
-				for _, want := range []string{tc.lang, tc.badge, "Read-Only", "FILES"} {
-					if _, ok := tt.Find(want); !ok {
-						t.Fatalf("theme %v: missing %q in %v", preset, want, tt.Texts())
-					}
+			tt.Frame()
+			for _, want := range []string{tc.lang, tc.badge, "Read-Only", "FILES"} {
+				if _, ok := tt.Find(want); !ok {
+					t.Fatalf("missing %q in %v", want, tt.Texts())
 				}
 			}
 			clickCodeControl(t, tt, "Go to Line ("+ui.ShortcutText(ui.Cmd, ui.KeyG)+")")
@@ -577,12 +571,9 @@ func TestLargeCodeBoundary(t *testing.T) {
 	app.OpenPath(path)
 	app.ToggleSidebar()
 	tt := ui.NewTester(app.View, 1180, 780)
-	for _, preset := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-		app.SetThemePreset(preset)
-		tt.Frame()
-		if !tt.HasText("Rust · Read-Only") || !tt.HasText("Search lines") {
-			t.Fatalf("large file canvas missing: %v", tt.Texts())
-		}
+	tt.Frame()
+	if !tt.HasText("Rust · Read-Only") || !tt.HasText("Search lines") {
+		t.Fatalf("large file canvas missing: %v", tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyW)
 	doc.Close()
@@ -671,181 +662,176 @@ func TestUneditedPowerPointSlidePixels(t *testing.T) {
 	}
 }
 
-func TestWordEditingAcrossThemes(t *testing.T) {
-	for _, preset := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-		t.Run(theme.Get(preset).Name, func(t *testing.T) {
-			dir := t.TempDir()
-			src := filepath.Join(dir, "source.docx")
-			out := filepath.Join(dir, "edited.docx")
-			d := word.FromMarkdown("Selected text")
-			if err := d.SaveDOCX(src); err != nil {
-				t.Fatal(err)
-			}
-			a := shell.NewApp()
-			a.SetThemePreset(preset)
-			a.OpenPath(src)
-			tt := ui.NewTester(a.View, 1960, 820)
-			click := func(label string) { t.Helper(); clickCodeControl(t, tt, label) }
-			snapshot := func() []richtext.Paragraph {
-				t.Helper()
-				if err := a.SaveActiveTo(out); err != nil {
-					t.Fatal(err)
-				}
-				d, err := word.OpenDOCX(out)
-				if err != nil {
-					t.Fatal(err)
-				}
-				var ps []richtext.Paragraph
-				for _, p := range d.Text.Paragraphs() {
-					ps = append(ps, p)
-				}
-				return ps
-			}
-			click("Word Document")
-			tt.Key(ui.Cmd, ui.KeyA)
-			tt.Frame()
-			for _, h := range []int{1, 2, 3, 0} {
-				label := "Body"
-				if h > 0 {
-					label = fmt.Sprintf("H%d", h)
-				}
-				click(label)
-				if got := snapshot()[0].Style.Heading; got != h {
-					t.Fatalf("heading %d want %d", got, h)
-				}
-			}
-			click("B")
-			click("↶")
-			if snapshot()[0].Runs[0].Attributes.Bold() {
-				t.Fatal("undo bold")
-			}
-			click("↷")
-			for _, s := range []string{"I", "U", "S", "</>", "A+", "A+", "A−", "Color ▾", "Blue", "Highlight ▾", "Mint", "C", "⇥", "☑"} {
-				click(s)
-			}
-			p := snapshot()[0]
-			at := p.Runs[0].Attributes
-			if !at.Bold() || !at.Italic || !at.Underline || !at.Strikethrough || !at.Code || at.Size != 18 || at.Color != ui.RGB(44, 91, 161) || at.Background != ui.RGB(207, 239, 218) || p.Style.Align != ui.Center || p.Style.Indent != 1 || p.Style.List != richtext.Tasks {
-				t.Fatalf("formatting: %+v %+v", at, p.Style)
-			}
-			for _, s := range []string{"R", "1."} {
-				click(s)
-			}
-			p = snapshot()[0]
-			if p.Style.Align != ui.End || p.Style.List != richtext.Numbers {
-				t.Fatal(p.Style)
-			}
-			for _, s := range []string{"⇤", "L", "•", "Color ▾", "Default", "Highlight ▾", "None"} {
-				click(s)
-			}
-			p = snapshot()[0]
-			if p.Style.Align != ui.Start || p.Style.Indent != 0 || p.Style.List != richtext.Bullets || p.Runs[0].Attributes.Background.A != 0 || p.Runs[0].Attributes.Color.A != 0 {
-				t.Fatal(p)
-			}
-			click("Body")
-			click("❝")
-			if !snapshot()[0].Style.Quote {
-				t.Fatal("quote")
-			}
-			click("❝")
-			click("{ }")
-			if !snapshot()[0].Style.CodeBlock {
-				t.Fatal("code block")
-			}
-			click("Body")
-			link := func(url string) {
-				click("+ Link")
-				click("Link URL")
-				tt.Key(ui.Cmd, ui.KeyA)
-				tt.Type(url)
-				tt.Frame()
-				click("Apply")
-			}
-			link("https://example.org")
-			if snapshot()[0].Runs[0].Attributes.Link != "https://example.org" {
-				t.Fatal("link not applied to selection")
-			}
-			click("+ Link")
-			click("Remove Link")
-			if snapshot()[0].Runs[0].Attributes.Link != "" {
-				t.Fatal("remove link")
-			}
-			link("https://example.org/final")
-			click("H2")
-			// Collapse the editor selection to the start before inserting the image.
-			tt.Key(0, ui.KeyLeft)
-			tt.Frame()
-			var img bytes.Buffer
-			pixels := image.NewRGBA(image.Rect(0, 0, 50, 30))
-			for i := 0; i < len(pixels.Pix); i += 4 {
-				copy(pixels.Pix[i:i+4], []byte{19, 212, 146, 255})
-			}
-			if err := png.Encode(&img, pixels); err != nil {
-				t.Fatal(err)
-			}
-			if err := a.InsertWordImage("test.png", img.Bytes()); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			p = snapshot()[0]
-			if p.Runs[0].Attributes.Attachment == nil || p.Runs[len(p.Runs)-1].Text != "Selected text" {
-				t.Fatalf("image placement: %+v", p)
-			}
-			dims := func(rows, cols int) {
-				t.Helper()
-				n := 0
-				for _, p := range snapshot() {
-					if p.Style.Row == richtext.NoRow {
-						continue
-					}
-					if (n == 0) != (p.Style.Row == richtext.HeaderRow) || len(word.SplitCells(p.Runs)) != cols {
-						t.Fatalf("row %d: %+v", n, p)
-					}
-					n++
-				}
-				if n != rows {
-					t.Fatalf("%d rows, want %d", n, rows)
-				}
-			}
-			table := func(action string) { click("+ Table ▾"); click(action) }
-			table("2×2")
-			tt.Type("Column heading")
-			tt.Frame()
-			dims(2, 2)
-			table("+ Row")
-			dims(3, 2)
-			table("+ Col")
-			dims(3, 3)
-			table("− Row")
-			dims(2, 3)
-			table("− Col")
-			dims(2, 2)
-			click("Copy MD")
-			if !strings.Contains(tt.Clipboard(), "|") || !strings.Contains(tt.Clipboard(), "example.org/final") {
-				t.Fatal(tt.Clipboard())
-			}
-			click("A4 Page")
-			if _, ok := tt.Find("Column heading"); !ok {
-				t.Fatalf("edited table heading missing from A4: %v", tt.Texts())
-			}
-			im := tt.Image()
-			green := false
-			for i := 0; i+3 < len(im.Pix); i += 4 {
-				if bytes.Equal(im.Pix[i:i+4], []byte{19, 212, 146, 255}) {
-					green = true
-					break
-				}
-			}
-			if !green {
-				t.Fatal("image missing on A4 page")
-			}
-			click("Flow")
-			if err := a.InsertWordImage("bad.png", nil); err == nil {
-				t.Fatal("invalid image accepted")
-			}
-			dims(2, 2)
-		})
+func TestWordEditing(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "source.docx")
+	out := filepath.Join(dir, "edited.docx")
+	d := word.FromMarkdown("Selected text")
+	if err := d.SaveDOCX(src); err != nil {
+		t.Fatal(err)
 	}
+	a := shell.NewApp()
+	a.OpenPath(src)
+	tt := ui.NewTester(a.View, 1960, 820)
+	click := func(label string) { t.Helper(); clickCodeControl(t, tt, label) }
+	snapshot := func() []richtext.Paragraph {
+		t.Helper()
+		if err := a.SaveActiveTo(out); err != nil {
+			t.Fatal(err)
+		}
+		d, err := word.OpenDOCX(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ps []richtext.Paragraph
+		for _, p := range d.Text.Paragraphs() {
+			ps = append(ps, p)
+		}
+		return ps
+	}
+	click("Word Document")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Frame()
+	for _, h := range []int{1, 2, 3, 0} {
+		label := "Body"
+		if h > 0 {
+			label = fmt.Sprintf("H%d", h)
+		}
+		click(label)
+		if got := snapshot()[0].Style.Heading; got != h {
+			t.Fatalf("heading %d want %d", got, h)
+		}
+	}
+	click("B")
+	click("↶")
+	if snapshot()[0].Runs[0].Attributes.Bold() {
+		t.Fatal("undo bold")
+	}
+	click("↷")
+	for _, s := range []string{"I", "U", "S", "</>", "A+", "A+", "A−", "Color ▾", "Blue", "Highlight ▾", "Mint", "C", "⇥", "☑"} {
+		click(s)
+	}
+	p := snapshot()[0]
+	at := p.Runs[0].Attributes
+	if !at.Bold() || !at.Italic || !at.Underline || !at.Strikethrough || !at.Code || at.Size != 18 || at.Color != ui.RGB(44, 91, 161) || at.Background != ui.RGB(207, 239, 218) || p.Style.Align != ui.Center || p.Style.Indent != 1 || p.Style.List != richtext.Tasks {
+		t.Fatalf("formatting: %+v %+v", at, p.Style)
+	}
+	for _, s := range []string{"R", "1."} {
+		click(s)
+	}
+	p = snapshot()[0]
+	if p.Style.Align != ui.End || p.Style.List != richtext.Numbers {
+		t.Fatal(p.Style)
+	}
+	for _, s := range []string{"⇤", "L", "•", "Color ▾", "Default", "Highlight ▾", "None"} {
+		click(s)
+	}
+	p = snapshot()[0]
+	if p.Style.Align != ui.Start || p.Style.Indent != 0 || p.Style.List != richtext.Bullets || p.Runs[0].Attributes.Background.A != 0 || p.Runs[0].Attributes.Color.A != 0 {
+		t.Fatal(p)
+	}
+	click("Body")
+	click("❝")
+	if !snapshot()[0].Style.Quote {
+		t.Fatal("quote")
+	}
+	click("❝")
+	click("{ }")
+	if !snapshot()[0].Style.CodeBlock {
+		t.Fatal("code block")
+	}
+	click("Body")
+	link := func(url string) {
+		click("+ Link")
+		click("Link URL")
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Type(url)
+		tt.Frame()
+		click("Apply")
+	}
+	link("https://example.org")
+	if snapshot()[0].Runs[0].Attributes.Link != "https://example.org" {
+		t.Fatal("link not applied to selection")
+	}
+	click("+ Link")
+	click("Remove Link")
+	if snapshot()[0].Runs[0].Attributes.Link != "" {
+		t.Fatal("remove link")
+	}
+	link("https://example.org/final")
+	click("H2")
+	// Collapse the editor selection to the start before inserting the image.
+	tt.Key(0, ui.KeyLeft)
+	tt.Frame()
+	var img bytes.Buffer
+	pixels := image.NewRGBA(image.Rect(0, 0, 50, 30))
+	for i := 0; i < len(pixels.Pix); i += 4 {
+		copy(pixels.Pix[i:i+4], []byte{19, 212, 146, 255})
+	}
+	if err := png.Encode(&img, pixels); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.InsertWordImage("test.png", img.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	p = snapshot()[0]
+	if p.Runs[0].Attributes.Attachment == nil || p.Runs[len(p.Runs)-1].Text != "Selected text" {
+		t.Fatalf("image placement: %+v", p)
+	}
+	dims := func(rows, cols int) {
+		t.Helper()
+		n := 0
+		for _, p := range snapshot() {
+			if p.Style.Row == richtext.NoRow {
+				continue
+			}
+			if (n == 0) != (p.Style.Row == richtext.HeaderRow) || len(word.SplitCells(p.Runs)) != cols {
+				t.Fatalf("row %d: %+v", n, p)
+			}
+			n++
+		}
+		if n != rows {
+			t.Fatalf("%d rows, want %d", n, rows)
+		}
+	}
+	table := func(action string) { click("+ Table ▾"); click(action) }
+	table("2×2")
+	tt.Type("Column heading")
+	tt.Frame()
+	dims(2, 2)
+	table("+ Row")
+	dims(3, 2)
+	table("+ Col")
+	dims(3, 3)
+	table("− Row")
+	dims(2, 3)
+	table("− Col")
+	dims(2, 2)
+	click("Copy MD")
+	if !strings.Contains(tt.Clipboard(), "|") || !strings.Contains(tt.Clipboard(), "example.org/final") {
+		t.Fatal(tt.Clipboard())
+	}
+	click("A4 Page")
+	if _, ok := tt.Find("Column heading"); !ok {
+		t.Fatalf("edited table heading missing from A4: %v", tt.Texts())
+	}
+	im := tt.Image()
+	green := false
+	for i := 0; i+3 < len(im.Pix); i += 4 {
+		if bytes.Equal(im.Pix[i:i+4], []byte{19, 212, 146, 255}) {
+			green = true
+			break
+		}
+	}
+	if !green {
+		t.Fatal("image missing on A4 page")
+	}
+	click("Flow")
+	if err := a.InsertWordImage("bad.png", nil); err == nil {
+		t.Fatal("invalid image accepted")
+	}
+	dims(2, 2)
 }
 
 func TestWordCompactStripAndFiles(t *testing.T) {
@@ -928,215 +914,210 @@ func TestWordTablePresetsAndUndo(t *testing.T) {
 	}
 }
 
-func TestExcelEditingAcrossThemes(t *testing.T) {
-	for _, preset := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-		t.Run(theme.Get(preset).Name, func(t *testing.T) {
-			app := shell.NewApp()
-			app.SetThemePreset(preset)
-			path := filepath.Join(t.TempDir(), "table.xlsx")
-			book := excel.NewWorkbook()
-			if err := book.SaveXLSX(path); err != nil {
-				t.Fatal(err)
+func TestExcelEditing(t *testing.T) {
+	app := shell.NewApp()
+	path := filepath.Join(t.TempDir(), "table.xlsx")
+	book := excel.NewWorkbook()
+	if err := book.SaveXLSX(path); err != nil {
+		t.Fatal(err)
+	}
+	app.OpenPath(path)
+	tt := ui.NewTester(app.View, 1500, 780)
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("%s: %v; %v", label, err, tt.Texts())
+		}
+		tt.Frame()
+	}
+	key := func(mod ui.Modifiers, k ui.Key) { tt.Key(mod, k); tt.Frame() }
+	check := func() *excel.Workbook {
+		t.Helper()
+		if err := app.SaveActiveTo(path); err != nil {
+			t.Fatal(err)
+		}
+		w, err := excel.OpenXLSX(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	bounds, ok := tt.Find("Spreadsheet grid")
+	if !ok {
+		t.Fatal("grid missing")
+	}
+	x, y := bounds.X+52, bounds.Y+28
+	cell := func(r, c int, shift bool) {
+		tt.Advance(time.Second)
+		mod := ui.Modifiers(0)
+		if shift {
+			mod = ui.Shift
+		}
+		tt.ClickAtWith(mod, x+float32(c)*108+45, y+float32(r)*28+12)
+		tt.Frame()
+	}
+	// Native clipboard and both inputs go through the normal application entry points.
+	cell(0, 0, false)
+	tt.SetClipboard("2\t20\r\n1\t10")
+	key(ui.Cmd, ui.KeyV)
+	if !tt.HasText("SUM 33 · AVG 8.25 · COUNT 4") {
+		t.Fatalf("paste selection: %v", tt.Texts())
+	}
+	key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() != "2\t20\n1\t10" {
+		t.Fatal(tt.Clipboard())
+	}
+	cell(0, 0, false)
+	key(0, ui.KeyEnter)
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("3")
+	key(0, ui.KeyEnter)
+	if w := check(); w.GetValue(0, 0, 0).Num != 3 {
+		t.Fatalf("inline edit %v", w.GetValue(0, 0, 0))
+	}
+	cell(0, 1, false)
+	click("Formula bar")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("=A1*10")
+	key(0, ui.KeyEnter)
+	if w := check(); w.GetFormula(0, 0, 1) != "=A1*10" {
+		t.Fatal("formula bar", w.GetFormula(0, 0, 1))
+	}
+	cell(0, 0, false)
+	cell(1, 1, true)
+	click("B")
+	click("I")
+	click("C")
+	click("Text ▾")
+	click("Blue")
+	click("Fill ▾")
+	click("Sage")
+	click("Fmt ▾")
+	click("1,234.00")
+	w := check()
+	for r := range 2 {
+		for c := range 2 {
+			st := w.GetCellStyle(0, r, c)
+			if !st.Bold || !st.Italic || st.Align != excel.AlignCenter || st.TextRGB != [3]byte{59, 106, 204} || st.FillRGB != [3]byte{107, 153, 130} || st.NumFmt != excel.FmtDecimal {
+				t.Fatalf("%d,%d: %+v", r, c, st)
 			}
-			app.OpenPath(path)
-			tt := ui.NewTester(app.View, 1500, 780)
-			click := func(label string) {
-				t.Helper()
-				if err := tt.Click(label); err != nil {
-					t.Fatalf("%s: %v; %v", label, err, tt.Texts())
-				}
-				tt.Frame()
-			}
-			key := func(mod ui.Modifiers, k ui.Key) { tt.Key(mod, k); tt.Frame() }
-			check := func() *excel.Workbook {
-				t.Helper()
-				if err := app.SaveActiveTo(path); err != nil {
-					t.Fatal(err)
-				}
-				w, err := excel.OpenXLSX(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return w
-			}
-			bounds, ok := tt.Find("Spreadsheet grid")
-			if !ok {
-				t.Fatal("grid missing")
-			}
-			x, y := bounds.X+52, bounds.Y+28
-			cell := func(r, c int, shift bool) {
-				tt.Advance(time.Second)
-				mod := ui.Modifiers(0)
-				if shift {
-					mod = ui.Shift
-				}
-				tt.ClickAtWith(mod, x+float32(c)*108+45, y+float32(r)*28+12)
-				tt.Frame()
-			}
-			// Native clipboard and both inputs go through the normal application entry points.
-			cell(0, 0, false)
-			tt.SetClipboard("2\t20\r\n1\t10")
-			key(ui.Cmd, ui.KeyV)
-			if !tt.HasText("SUM 33 · AVG 8.25 · COUNT 4") {
-				t.Fatalf("paste selection: %v", tt.Texts())
-			}
-			key(ui.Cmd, ui.KeyC)
-			if tt.Clipboard() != "2\t20\n1\t10" {
-				t.Fatal(tt.Clipboard())
-			}
-			cell(0, 0, false)
-			key(0, ui.KeyEnter)
-			tt.Key(ui.Cmd, ui.KeyA)
-			tt.Type("3")
-			key(0, ui.KeyEnter)
-			if w := check(); w.GetValue(0, 0, 0).Num != 3 {
-				t.Fatalf("inline edit %v", w.GetValue(0, 0, 0))
-			}
-			cell(0, 1, false)
-			click("Formula bar")
-			tt.Key(ui.Cmd, ui.KeyA)
-			tt.Type("=A1*10")
-			key(0, ui.KeyEnter)
-			if w := check(); w.GetFormula(0, 0, 1) != "=A1*10" {
-				t.Fatal("formula bar", w.GetFormula(0, 0, 1))
-			}
-			cell(0, 0, false)
-			cell(1, 1, true)
-			click("B")
-			click("I")
-			click("C")
-			click("Text ▾")
-			click("Blue")
-			click("Fill ▾")
-			click("Sage")
-			click("Fmt ▾")
-			click("1,234.00")
-			w := check()
-			for r := range 2 {
-				for c := range 2 {
-					st := w.GetCellStyle(0, r, c)
-					if !st.Bold || !st.Italic || st.Align != excel.AlignCenter || st.TextRGB != [3]byte{59, 106, 204} || st.FillRGB != [3]byte{107, 153, 130} || st.NumFmt != excel.FmtDecimal {
-						t.Fatalf("%d,%d: %+v", r, c, st)
-					}
-				}
-			}
-			click("Merge")
-			if _, ok := check().FindMerge(0, 1, 1); !ok {
-				t.Fatal("merge")
-			}
-			img := tt.Image()
-			for _, point := range [][2]int{{int(x + 108), int(y + 4)}, {int(x + 5), int(y + 28)}} {
-				pixel := img.RGBAAt(point[0], point[1])
-				if pixel.R != 107 || pixel.G != 153 || pixel.B != 130 {
-					t.Fatalf("interior merge gridline or lost fill at %v: %v", point, pixel)
-				}
-			}
-			click("Merge")
-			click("A→Z")
-			if check().GetValue(0, 0, 0).Num != 1 {
-				t.Fatal("ascending sort")
-			}
-			click("Z→A")
-			if check().GetValue(0, 0, 0).Num != 3 {
-				t.Fatal("descending sort")
-			}
-			cell(0, 0, false)
-			click("+Row")
-			if check().GetFormula(0, 1, 1) != "=A2*10" {
-				t.Fatal("insert row")
-			}
-			click("−Row")
-			click("+Col")
-			if check().GetFormula(0, 0, 2) != "=B1*10" {
-				t.Fatal("insert column")
-			}
-			click("−Col")
-			cell(0, 0, false)
-			key(ui.Shift, ui.KeyDown)
-			click("∑ Sum")
-			if check().GetValue(0, 2, 0).Num != 4 {
-				t.Fatal("AutoSum")
-			}
-			cell(0, 0, false)
-			key(ui.Shift, ui.KeyDown)
-			key(ui.Cmd, ui.KeyX)
-			if check().GetValue(0, 0, 0).Kind != excel.KindEmpty || tt.Clipboard() != "3\n1" {
-				t.Fatal("cut")
-			}
-			key(ui.Cmd, ui.KeyZ)
-			if check().GetValue(0, 0, 0).Num != 3 {
-				t.Fatal("undo cut")
-			}
-			key(ui.Cmd|ui.Shift, ui.KeyZ)
-			if check().GetValue(0, 0, 0).Kind != excel.KindEmpty {
-				t.Fatal("redo cut")
-			}
-			click("↶")
-			key(ui.Cmd, ui.KeyB)
-			key(ui.Cmd, ui.KeyI)
-			if st := check().GetCellStyle(0, 0, 0); st.Bold || st.Italic {
-				t.Fatal("style shortcuts", st)
-			}
-			key(0, ui.KeyDelete)
-			click("↶")
-			click("↷")
-			if check().GetValue(0, 1, 0).Kind != excel.KindEmpty {
-				t.Fatal("toolbar history")
-			}
-			click("↶")
-			cell(1, 1, false)
-			click("Freeze")
-			s := check().Sheets[0]
-			if s.FreezeCol != 1 || s.FreezeRow != 1 {
-				t.Fatal("freeze")
-			}
-			tt.Scroll(x+250, y+180, 230, 170)
-			tt.Frame()
-			tt.ClickAt(x+150, y+40)
-			tt.Frame()
-			if !tt.HasText("D8") {
-				t.Fatalf("scrolled body should hit D8: %v", tt.Texts())
-			}
-			tt.ClickAt(x+45, y+12)
-			key(ui.Cmd, ui.KeyC)
-			if tt.Clipboard() != "3" {
-				t.Fatalf("frozen A1 hit: %q", tt.Clipboard())
-			}
-			key(ui.Cmd, ui.KeyF)
-			tt.Type("30")
-			tt.Frame()
-			if !tt.HasText("1 matches") {
-				t.Fatal("find", tt.Texts())
-			}
-			click("Next")
-			click("Close find")
-			key(ui.Cmd, ui.KeyC)
-			if tt.Clipboard() != "30" {
-				t.Fatal("find jump", tt.Clipboard())
-			}
-			click("+")
-			click("Rename")
-			tt.Key(ui.Cmd, ui.KeyA)
-			tt.Type("Notes")
-			key(0, ui.KeyEnter)
-			if !tt.HasText("Notes") {
-				t.Fatal("rename", tt.Texts())
-			}
-			click("Sheet1")
-			click("Notes")
-			click("Delete sheet")
-			if w := check(); len(w.Sheets) != 1 || w.Sheets[0].Name != "Sheet1" {
-				t.Fatal("sheet delete")
-			}
-			key(ui.Cmd, ui.KeyZ)
-			if w := check(); len(w.Sheets) != 2 || w.Sheets[1].Name != "Notes" {
-				t.Fatal("undo sheet delete")
-			}
-			click("Copy MD")
-			if !strings.Contains(tt.Clipboard(), "| 3 | 30 |") {
-				t.Fatal("Markdown clipboard", tt.Clipboard())
-			}
-		})
+		}
+	}
+	click("Merge")
+	if _, ok := check().FindMerge(0, 1, 1); !ok {
+		t.Fatal("merge")
+	}
+	img := tt.Image()
+	for _, point := range [][2]int{{int(x + 108), int(y + 4)}, {int(x + 5), int(y + 28)}} {
+		pixel := img.RGBAAt(point[0], point[1])
+		if pixel.R != 107 || pixel.G != 153 || pixel.B != 130 {
+			t.Fatalf("interior merge gridline or lost fill at %v: %v", point, pixel)
+		}
+	}
+	click("Merge")
+	click("A→Z")
+	if check().GetValue(0, 0, 0).Num != 1 {
+		t.Fatal("ascending sort")
+	}
+	click("Z→A")
+	if check().GetValue(0, 0, 0).Num != 3 {
+		t.Fatal("descending sort")
+	}
+	cell(0, 0, false)
+	click("+Row")
+	if check().GetFormula(0, 1, 1) != "=A2*10" {
+		t.Fatal("insert row")
+	}
+	click("−Row")
+	click("+Col")
+	if check().GetFormula(0, 0, 2) != "=B1*10" {
+		t.Fatal("insert column")
+	}
+	click("−Col")
+	cell(0, 0, false)
+	key(ui.Shift, ui.KeyDown)
+	click("∑ Sum")
+	if check().GetValue(0, 2, 0).Num != 4 {
+		t.Fatal("AutoSum")
+	}
+	cell(0, 0, false)
+	key(ui.Shift, ui.KeyDown)
+	key(ui.Cmd, ui.KeyX)
+	if check().GetValue(0, 0, 0).Kind != excel.KindEmpty || tt.Clipboard() != "3\n1" {
+		t.Fatal("cut")
+	}
+	key(ui.Cmd, ui.KeyZ)
+	if check().GetValue(0, 0, 0).Num != 3 {
+		t.Fatal("undo cut")
+	}
+	key(ui.Cmd|ui.Shift, ui.KeyZ)
+	if check().GetValue(0, 0, 0).Kind != excel.KindEmpty {
+		t.Fatal("redo cut")
+	}
+	click("↶")
+	key(ui.Cmd, ui.KeyB)
+	key(ui.Cmd, ui.KeyI)
+	if st := check().GetCellStyle(0, 0, 0); st.Bold || st.Italic {
+		t.Fatal("style shortcuts", st)
+	}
+	key(0, ui.KeyDelete)
+	click("↶")
+	click("↷")
+	if check().GetValue(0, 1, 0).Kind != excel.KindEmpty {
+		t.Fatal("toolbar history")
+	}
+	click("↶")
+	cell(1, 1, false)
+	click("Freeze")
+	s := check().Sheets[0]
+	if s.FreezeCol != 1 || s.FreezeRow != 1 {
+		t.Fatal("freeze")
+	}
+	tt.Scroll(x+250, y+180, 230, 170)
+	tt.Frame()
+	tt.ClickAt(x+150, y+40)
+	tt.Frame()
+	if !tt.HasText("D8") {
+		t.Fatalf("scrolled body should hit D8: %v", tt.Texts())
+	}
+	tt.ClickAt(x+45, y+12)
+	key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() != "3" {
+		t.Fatalf("frozen A1 hit: %q", tt.Clipboard())
+	}
+	key(ui.Cmd, ui.KeyF)
+	tt.Type("30")
+	tt.Frame()
+	if !tt.HasText("1 matches") {
+		t.Fatal("find", tt.Texts())
+	}
+	click("Next")
+	click("Close find")
+	key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() != "30" {
+		t.Fatal("find jump", tt.Clipboard())
+	}
+	click("+")
+	click("Rename")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("Notes")
+	key(0, ui.KeyEnter)
+	if !tt.HasText("Notes") {
+		t.Fatal("rename", tt.Texts())
+	}
+	click("Sheet1")
+	click("Notes")
+	click("Delete sheet")
+	if w := check(); len(w.Sheets) != 1 || w.Sheets[0].Name != "Sheet1" {
+		t.Fatal("sheet delete")
+	}
+	key(ui.Cmd, ui.KeyZ)
+	if w := check(); len(w.Sheets) != 2 || w.Sheets[1].Name != "Notes" {
+		t.Fatal("undo sheet delete")
+	}
+	click("Copy MD")
+	if !strings.Contains(tt.Clipboard(), "| 3 | 30 |") {
+		t.Fatal("Markdown clipboard", tt.Clipboard())
 	}
 }
 
@@ -1209,6 +1190,9 @@ func TestDocumentChromeByFormat(t *testing.T) {
 			}
 			if _, ok := tt.Find("Document tabs"); ok {
 				t.Fatal("tab bar for single document")
+			}
+			if _, ok := tt.Find("Paper"); ok {
+				t.Fatal("document chrome displays the theme name")
 			}
 			for _, name := range []string{"Document status bar", "Switch to Outline", "Workspace actions"} {
 				if _, ok := tt.Find(name); ok == calm {
@@ -1298,128 +1282,120 @@ func TestExplicitMultiFileOpens(t *testing.T) {
 }
 
 func TestFlatTabChrome(t *testing.T) {
-	for _, preset := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-		pal := theme.Get(preset)
-		t.Run(pal.Name, func(t *testing.T) {
-			app := shell.NewApp()
-			app.SetThemePreset(preset)
-			app.NewSample(shell.KindTXT)
-			app.ToggleSidebar()
-			tt := ui.NewTester(app.View, 1000, 640)
-			tt.Key(ui.Cmd, ui.KeyT)
-			if tt.HasText("— Edited") {
-				t.Fatal("unmodified blank tab marked edited")
-			}
-			tt.Type("draft")
-			tt.Frame()
-			if !tt.HasText("— Edited") {
-				t.Fatal("title did not track the editor dirty state")
-			}
-			app.NewSample(shell.KindCode)
-			tt.Frame()
-			tt.Move(800, 450)
-			tabs := chromeBounds(t, tt, "Document tabs")
-			if tabs != (ui.Rect{X: 270, Y: 26, W: 730, H: 26}) {
-				t.Fatalf("tab bar %+v", tabs)
-			}
-			plus, ok := tt.AccessByRole(ui.RoleButton, "New Tab")
-			if !ok || plus.Bounds != (ui.Rect{X: 972, Y: 26, W: 28, H: 26}) || plus.Description != "New Tab (⌘T)" {
-				t.Fatalf("new tab %+v", plus)
-			}
-			img := tt.Image()
-			pixel := func(x, y int, want ui.Color) {
-				t.Helper()
-				if got := img.RGBAAt(x, y); got != (color.RGBA{want.R, want.G, want.B, 255}) {
-					t.Fatalf("pixel (%d,%d) %v, want %v", x, y, got, want)
+	pal := theme.Default()
+	app := shell.NewApp()
+	app.NewSample(shell.KindTXT)
+	app.ToggleSidebar()
+	tt := ui.NewTester(app.View, 1000, 640)
+	tt.Key(ui.Cmd, ui.KeyT)
+	if tt.HasText("— Edited") {
+		t.Fatal("unmodified blank tab marked edited")
+	}
+	tt.Type("draft")
+	tt.Frame()
+	if !tt.HasText("— Edited") {
+		t.Fatal("title did not track the editor dirty state")
+	}
+	app.NewSample(shell.KindCode)
+	tt.Frame()
+	tt.Move(800, 450)
+	tabs := chromeBounds(t, tt, "Document tabs")
+	if tabs != (ui.Rect{X: 270, Y: 26, W: 730, H: 26}) {
+		t.Fatalf("tab bar %+v", tabs)
+	}
+	plus, ok := tt.AccessByRole(ui.RoleButton, "New Tab")
+	if !ok || plus.Bounds != (ui.Rect{X: 972, Y: 26, W: 28, H: 26}) || plus.Description != "New Tab (⌘T)" {
+		t.Fatalf("new tab %+v", plus)
+	}
+	img := tt.Image()
+	pixel := func(x, y int, want ui.Color) {
+		t.Helper()
+		if got := img.RGBAAt(x, y); got != (color.RGBA{want.R, want.G, want.B, 255}) {
+			t.Fatalf("pixel (%d,%d) %v, want %v", x, y, got, want)
+		}
+	}
+	line, inactive := ui.RGB(226, 226, 226), ui.RGB(240, 240, 240)
+	var dirty ui.Rect
+	for i, name := range []string{"Notes.txt", "Untitled.md", "hello.go"} {
+		n, ok := tt.AccessByRole(ui.RoleTab, name)
+		if !ok || n.Selected != (i == 2) {
+			t.Fatalf("tab %q %+v", name, n)
+		}
+		r := n.Bounds
+		if r != (ui.Rect{X: 270 + 234*float32(i), Y: 26, W: 234, H: 26}) {
+			t.Fatalf("unequal tab %s: %+v", name, r)
+		}
+		x, y := int(r.X), int(r.Y)
+		if i > 0 {
+			pixel(x, y+2, line)
+		}
+		fill, bottom := inactive, line
+		if i == 2 {
+			fill, bottom = pal.PaperBg, pal.PaperBg
+		}
+		pixel(x+25, y+1, fill)
+		pixel(x+25, y+25, bottom)
+		weight, ink := 400, pal.TextMuted
+		if n.Selected {
+			weight, ink = 500, pal.Text
+		}
+		ref := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(pal.ToUITheme())
+			ui.Row(c).Fill().Center().Background(fill).Children(func() {
+				ui.Text(c, name).SingleLine().FontSize(12).FontWeight(weight).TextColor(ink)
+			})
+		}, int(r.W), int(r.H)).Image()
+		for dy := 2; dy < 24; dy++ {
+			for dx := 24; dx < int(r.W)-24; dx++ {
+				if img.RGBAAt(x+dx, y+dy) != ref.RGBAAt(dx, dy) {
+					t.Fatalf("%s caption differs from centered 12 DIP weight %d at %d,%d", name, weight, dx, dy)
 				}
 			}
-			line, inactive := pal.Border, pal.Surface
-			if preset == theme.Paper {
-				line, inactive = ui.RGB(226, 226, 226), ui.RGB(240, 240, 240)
-			}
-			var dirty ui.Rect
-			for i, name := range []string{"Notes.txt", "Untitled.md", "hello.go"} {
-				n, ok := tt.AccessByRole(ui.RoleTab, name)
-				if !ok || n.Selected != (i == 2) {
-					t.Fatalf("tab %q %+v", name, n)
-				}
-				r := n.Bounds
-				if r != (ui.Rect{X: 270 + 234*float32(i), Y: 26, W: 234, H: 26}) {
-					t.Fatalf("unequal tab %s: %+v", name, r)
-				}
-				x, y := int(r.X), int(r.Y)
-				if i > 0 {
-					pixel(x, y+2, line)
-				}
-				fill, bottom := inactive, line
-				if i == 2 {
-					fill, bottom = pal.PaperBg, pal.PaperBg
-				}
-				pixel(x+25, y+1, fill)
-				pixel(x+25, y+25, bottom)
-				weight, ink := 400, pal.TextMuted
-				if n.Selected {
-					weight, ink = 500, pal.Text
-				}
-				ref := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(pal.ToUITheme())
-					ui.Row(c).Fill().Center().Background(fill).Children(func() {
-						ui.Text(c, name).SingleLine().FontSize(12).FontWeight(weight).TextColor(ink)
-					})
-				}, int(r.W), int(r.H)).Image()
-				for dy := 2; dy < 24; dy++ {
-					for dx := 24; dx < int(r.W)-24; dx++ {
-						if img.RGBAAt(x+dx, y+dy) != ref.RGBAAt(dx, dy) {
-							t.Fatalf("%s caption differs from centered 12 DIP weight %d at %d,%d", name, weight, dx, dy)
-						}
-					}
-				}
-				if i == 1 {
-					dirty = r
-					pixel(x+12, y+13, pal.TextMuted)
-				} else {
-					pixel(x+12, y+13, fill)
-				}
-				if _, ok := tt.Find("Close " + name); ok {
-					t.Fatalf("visible close on resting %s", name)
-				}
-			}
-			pixel(972, 28, line)
-			tt.Move(dirty.X+60, dirty.Y+13)
-			close := chromeBounds(t, tt, "Close Untitled.md")
-			if close.W != 18 || close.H != 18 || close.X+close.W > dirty.X+25 || close.Y+9 != dirty.Y+13 {
-				t.Fatalf("close slot %+v", close)
-			}
-			if _, ok := tt.Find("Close hello.go"); ok {
-				t.Fatal("hover revealed a neighbor's close button")
-			}
-			tt.ClickAt(dirty.X+100, dirty.Y+12)
-			if n, _ := tt.AccessByRole(ui.RoleTab, "Untitled.md"); !n.Selected || !tt.HasText("— Edited") {
-				t.Fatal("tab selection failed")
-			}
-			path := filepath.Join(t.TempDir(), "draft.md")
-			if err := app.SaveActiveTo(path); err != nil {
-				t.Fatal(err)
-			}
-			data, err := os.ReadFile(path)
-			if err != nil || string(data) != "draft" {
-				t.Fatalf("blank tab contained %q, err %v", data, err)
-			}
-			tt.Move(300, 39)
-			clickCodeControl(t, tt, "Close Notes.txt")
-			if n, _ := tt.AccessByRole(ui.RoleTab, "draft.md"); !n.Selected {
-				t.Fatal("closing a tab to the left changed the active document")
-			}
-			clickCodeControl(t, tt, "New Tab")
-			if n, _ := tt.AccessByRole(ui.RoleTab, "Untitled.md"); !n.Selected || tt.HasText("— Edited") {
-				t.Fatal("plus did not create a clean blank tab")
-			}
-			tt.Key(ui.Cmd, ui.KeyW)
-			tt.Key(ui.Cmd, ui.KeyW)
-			if _, ok := tt.Find("Document tabs"); ok {
-				t.Fatal("tab row remained for one document")
-			}
-		})
+		}
+		if i == 1 {
+			dirty = r
+			pixel(x+12, y+13, pal.TextMuted)
+		} else {
+			pixel(x+12, y+13, fill)
+		}
+		if _, ok := tt.Find("Close " + name); ok {
+			t.Fatalf("visible close on resting %s", name)
+		}
+	}
+	pixel(972, 28, line)
+	tt.Move(dirty.X+60, dirty.Y+13)
+	close := chromeBounds(t, tt, "Close Untitled.md")
+	if close.W != 18 || close.H != 18 || close.X+close.W > dirty.X+25 || close.Y+9 != dirty.Y+13 {
+		t.Fatalf("close slot %+v", close)
+	}
+	if _, ok := tt.Find("Close hello.go"); ok {
+		t.Fatal("hover revealed a neighbor's close button")
+	}
+	tt.ClickAt(dirty.X+100, dirty.Y+12)
+	if n, _ := tt.AccessByRole(ui.RoleTab, "Untitled.md"); !n.Selected || !tt.HasText("— Edited") {
+		t.Fatal("tab selection failed")
+	}
+	path := filepath.Join(t.TempDir(), "draft.md")
+	if err := app.SaveActiveTo(path); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "draft" {
+		t.Fatalf("blank tab contained %q, err %v", data, err)
+	}
+	tt.Move(300, 39)
+	clickCodeControl(t, tt, "Close Notes.txt")
+	if n, _ := tt.AccessByRole(ui.RoleTab, "draft.md"); !n.Selected {
+		t.Fatal("closing a tab to the left changed the active document")
+	}
+	clickCodeControl(t, tt, "New Tab")
+	if n, _ := tt.AccessByRole(ui.RoleTab, "Untitled.md"); !n.Selected || tt.HasText("— Edited") {
+		t.Fatal("plus did not create a clean blank tab")
+	}
+	tt.Key(ui.Cmd, ui.KeyW)
+	tt.Key(ui.Cmd, ui.KeyW)
+	if _, ok := tt.Find("Document tabs"); ok {
+		t.Fatal("tab row remained for one document")
 	}
 }
 
