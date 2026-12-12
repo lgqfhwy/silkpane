@@ -47,6 +47,9 @@ type App struct {
 	resizing           bool
 	palette            command.State
 	statusNote         string
+	fileDragOver       bool
+	welcomeNewOpen     bool
+	welcomeOpenMenu    bool
 }
 
 // NewApp constructs the Silkpane application state.
@@ -140,6 +143,15 @@ func (a *App) canReplace(active *TabDoc) bool {
 		return false
 	}
 	return true
+}
+
+// NewBlank opens an empty, unmodified tab of the given format.
+func (a *App) NewBlank(kind DocKind) {
+	doc := NewBlankTab(a.allocID(), kind)
+	a.tabs = append(a.tabs, doc)
+	a.activeIdx = len(a.tabs) - 1
+	a.statusNote = ""
+	a.refreshWindow()
 }
 
 // NewSample opens a sample tab of the given format.
@@ -430,6 +442,7 @@ func (a *App) View(c *ui.Context) {
 
 	root := ui.Row(c).Fill().Background(pal.PaperBg)
 	// Native drag & drop any file onto the window to open instantaneously!
+	a.fileDragOver = root.FileDragOver()
 	if dropped := root.DroppedFiles(); len(dropped) > 0 {
 		for _, p := range dropped {
 			a.OpenPath(p)
@@ -509,8 +522,7 @@ func (a *App) View(c *ui.Context) {
 }
 
 func (a *App) newTab() {
-	a.openTextTab("Untitled.md", KindMarkdown, "")
-	a.activeDoc().Dirty = false
+	a.NewBlank(KindMarkdown)
 }
 
 func (doc *TabDoc) toggleSourceMode() {
@@ -573,7 +585,6 @@ func (a *App) renderTitleBar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH
 			bar.Padding(0, max(inset, right+group.Bounds().W))
 		}
 		if doc == nil {
-			ui.Text(c, "Silkpane").FontSize(12.5).FontWeight(500).TextColor(pal.Text)
 			return
 		}
 		ink := pal.Text
@@ -774,54 +785,6 @@ func (a *App) renderStatusBar(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 	})
 }
 
-func (a *App) renderWelcomeLauncher(c *ui.Context, pal theme.Palette) {
-	ui.Column(c).Grow(1).FillWidth().Center().Padding(32).Gap(22).Background(pal.PaperBg).Children(func() {
-		ui.Column(c).Center().Gap(6).Children(func() {
-			ui.Text(c, "Silkpane").FontSize(34).Bold().TextColor(pal.Text)
-			ui.Text(c, "Documents, spreadsheets, slides, and source code").
-				FontSize(14).TextColor(pal.TextMuted)
-		})
-
-		card := func(key, badge, title, sub string, onClick func()) {
-			b := ui.Column(c.Key(key)).Width(175).Padding(14, 16).Gap(4).Radius(10).
-				Background(pal.SidebarBg).Border(1, pal.Border).Cursor(ui.CursorPointer)
-			if b.Hovered() {
-				b.Background(pal.Surface).Border(1, pal.Accent)
-			}
-			b.Children(func() {
-				ui.Text(c, badge).FontSize(10.5).Bold().TextColor(pal.Accent)
-				ui.Text(c, title).FontSize(14).Bold().TextColor(pal.Text)
-				ui.Text(c, sub).FontSize(11.5).TextColor(pal.TextMuted)
-			})
-			if b.Clicked() {
-				onClick()
-			}
-		}
-
-		ui.Row(c).Gap(12).Wrap().Justify(ui.Center).MaxWidth(760).Children(func() {
-			card("c-md", "MARKDOWN", "Markdown", "Typora Live Preview", func() { a.NewSample(KindMarkdown) })
-			card("c-docx", "WORD", "Document", "Lossless .docx", func() { a.NewSample(KindWord) })
-			card("c-xlsx", "EXCEL", "Spreadsheet", "120fps Grid + DAG", func() { a.NewSample(KindExcel) })
-			card("c-pptx", "POWERPOINT", "Presentation", "16:9 Vector Canvas", func() { a.NewSample(KindPPT) })
-			card("c-pdf", "PDF VIEWER", "Open PDF…", "0 MB OS Native", func() { a.OpenDialog() })
-			card("c-txt", "PLAIN TEXT", "Text / Log", "GB-scale mmap SWAR", func() { a.NewSample(KindTXT) })
-			card("c-json", "JSON", "JSON Studio", "Tree + gjson Query", func() { a.NewSample(KindJSON) })
-			card("c-html", "HTML5", "HTML Reader", "Zero-Browser Native", func() { a.NewSample(KindHTML) })
-		})
-
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			if ui.PrimaryButton(c.Key("w-open"), "Open Local File… (⌘O)").Padding(8, 18).Clicked() {
-				a.OpenDialog()
-			}
-			if ui.Button(c.Key("w-cmd"), "Command Palette (⌘K)").Padding(8, 16).Clicked() {
-				a.palette.Open = true
-			}
-		})
-		ui.Text(c, "Drop a file or folder here to open it.").
-			FontSize(12).TextColor(pal.TextMuted)
-	})
-}
-
 func (a *App) commandItems() []command.Item {
 	items := []command.Item{
 		{ID: "file.open", Title: "Open File…", Detail: "Word, Excel, PPT, Markdown, PDF, text, and source code", Keywords: "open load file", Shortcut: command.Shortcut{Mods: ui.Cmd, Key: ui.KeyO}},
@@ -835,7 +798,7 @@ func (a *App) commandItems() []command.Item {
 		{ID: "new.pptx", Title: "New PowerPoint Deck (.pptx)", Detail: "16:9 vector canvas + presenter mode", Keywords: "new ppt slide presentation"},
 		{ID: "new.json", Title: "New JSON Document", Detail: "Source + Tree + gjson query", Keywords: "new json"},
 		{ID: "new.html", Title: "New HTML Document", Detail: "Zero-browser HTML5 preview", Keywords: "new html"},
-		{ID: "new.code", Title: "New Code File", Detail: "Start with a Go sample", Keywords: "new code source go"},
+		{ID: "new.code", Title: "New Code File", Detail: "Blank Go source file", Keywords: "new code source go"},
 		{ID: "new.txt", Title: "New Plain Text Document", Detail: "Distraction-free plain text", Keywords: "new txt text"},
 		{ID: "view.sidebar", Title: "Toggle Sidebar", Keywords: "workspace files", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyL}},
 		{ID: "view.sidebar.search", Title: "Search Files", Keywords: "filter workspace sidebar", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyF}},
@@ -864,21 +827,21 @@ func (a *App) runCommand(c *ui.Context, id string) {
 	case "file.pdf":
 		a.ExportActivePDF()
 	case "new.md":
-		a.NewSample(KindMarkdown)
+		a.NewBlank(KindMarkdown)
 	case "new.docx":
-		a.NewSample(KindWord)
+		a.NewBlank(KindWord)
 	case "new.xlsx":
-		a.NewSample(KindExcel)
+		a.NewBlank(KindExcel)
 	case "new.pptx":
-		a.NewSample(KindPPT)
+		a.NewBlank(KindPPT)
 	case "new.json":
-		a.NewSample(KindJSON)
+		a.NewBlank(KindJSON)
 	case "new.html":
-		a.NewSample(KindHTML)
+		a.NewBlank(KindHTML)
 	case "new.code":
-		a.NewSample(KindCode)
+		a.NewBlank(KindCode)
 	case "new.txt":
-		a.NewSample(KindTXT)
+		a.NewBlank(KindTXT)
 	case "view.sidebar":
 		a.ToggleSidebar()
 	case "view.sidebar.search":

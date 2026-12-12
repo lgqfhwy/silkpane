@@ -1,6 +1,6 @@
 # Silkpane —— 基于 `egoist/mygo` 的极速、极简、极优雅跨平台办公套件方案
 
-> **愿景**：用纯 Go 与原生 GPU 渲染，打造世界上**启动最快、包体最小、内存最省、界面如 Typora 般极致简洁优雅**的跨平台桌面办公与文档套件，一站式原生支持 **Word (`.docx`)、Excel (`.xlsx`/`.csv`)、PowerPoint (`.pptx`)、Markdown (`.md`)、PDF 查看 (`.pdf`)、TXT (`.txt`/`.log`)、JSON (`.json`/`.jsonl`) 与 HTML (`.html`)**。
+> **愿景**：用纯 Go 与原生 GPU 渲染，打造世界上**启动最快、包体最小、内存最省、界面如 Typora 般极致简洁优雅**的跨平台桌面办公与文档套件，一站式原生支持 **Word (`.docx`)、Excel (`.xlsx`/`.csv`)、PowerPoint (`.pptx`)、Markdown (`.md`)、PDF 查看 (`.pdf`)、TXT (`.txt`/`.log`)、JSON (`.json`/`.jsonl`)、HTML (`.html`) 与 Code 代码文件查看 (`.go`/`.ts`/`.py`/`.rs` 等)**。
 
 ---
 

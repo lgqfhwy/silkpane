@@ -217,7 +217,7 @@ type Guide struct {
 	Pos      float32 // X if Vertical, Y if horizontal
 }
 
-// NewDeck creates a blank 1-slide widescreen deck.
+// NewDeck creates a 1-slide widescreen deck with default title and subtitle placeholders.
 func NewDeck() *Deck {
 	d := &Deck{
 		Pkg:    ooxml.NewPackage(),
@@ -226,6 +226,19 @@ func NewDeck() *Deck {
 		NextID: 1,
 	}
 	d.AddSlide("Untitled Presentation", "Click to edit subtitle or press ⌘K to add shapes")
+	d.Dirty = false
+	return d
+}
+
+// NewBlankDeck creates an empty 1-slide widescreen deck with no pre-filled shapes.
+func NewBlankDeck() *Deck {
+	d := &Deck{
+		Pkg:    ooxml.NewPackage(),
+		SlideW: StageW,
+		SlideH: StageH,
+		NextID: 1,
+	}
+	d.AddSlide("", "")
 	d.Dirty = false
 	return d
 }

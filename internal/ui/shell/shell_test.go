@@ -534,8 +534,8 @@ func TestCodePaletteAndFilePrecedence(t *testing.T) {
 	tt.Type("New Code File")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if !tt.HasText("hello.go") || !tt.HasText("Editing") || !tt.HasText("GO") {
-		t.Fatalf("code sample missing: %v", tt.Texts())
+	if !tt.HasText("Untitled.go") || !tt.HasText("Editing") || !tt.HasText("GO") {
+		t.Fatalf("blank code file missing: %v", tt.Texts())
 	}
 }
 
