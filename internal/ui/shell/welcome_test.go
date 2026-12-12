@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/lgqfhwy/silkpane/internal/theme"
+	"github.com/lgqfhwy/silkpane/internal/platform/osutil"
 )
 
-func TestWelcomeLauncherInteractionsAndThemes(t *testing.T) {
+func TestWelcomeLauncherInteractions(t *testing.T) {
 	outDir := os.Getenv("WELCOME_SHOT_DIR")
 	if outDir != "" {
 		_ = os.MkdirAll(outDir, 0o755)
@@ -30,27 +30,18 @@ func TestWelcomeLauncherInteractionsAndThemes(t *testing.T) {
 		}
 	}
 
-	// Render all 4 themes at default window size and verify theme switching via swatches.
 	app := NewApp()
 	tt := ui.NewTester(app.View, 1180, 780)
 	if tt.HasText("Commands") || tt.HasText("Command Palette") || tt.HasText("⌘K") {
 		t.Fatalf("welcome screen must not display Commands button: %v", tt.Texts())
 	}
-	for _, p := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-		name := theme.Get(p).Name
-		if err := tt.Click("Theme: " + name); err != nil {
-			t.Fatalf("click theme swatch %s: %v", name, err)
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleRadio {
+			t.Fatalf("unexpected welcome screen choice %q", node.Name)
 		}
-		tt.Frame()
-		if app.preset != p {
-			t.Fatalf("preset = %v, want %v", app.preset, p)
-		}
-		saveShot(tt, "welcome_"+name+".png")
 	}
+	saveShot(tt, "welcome.png")
 
-	// Capture New File… and Open… menus on Paper theme.
-	app.SetThemePreset(theme.Paper)
-	tt.Frame()
 	if err := tt.Click("New File…"); err != nil {
 		t.Fatalf("click New File…: %v", err)
 	}
@@ -72,19 +63,25 @@ func TestWelcomeLauncherInteractionsAndThemes(t *testing.T) {
 		t.Fatalf("click Open…: %v", err)
 	}
 	tt.Frame()
-	saveShot(tt, "welcome_OpenMenu.png")
-	if err := tt.ChooseMenuItem("Project Notes"); err != nil {
-		t.Fatalf("choose recent folder: %v", err)
-	}
-	tt.Frame()
-	if app.workspaceRoot != recentDir || !app.showSidebar {
-		t.Fatalf("choosing recent folder did not open workspace: root=%q sidebar=%v", app.workspaceRoot, app.showSidebar)
+	if osutil.SupportsUnifiedOpen {
+		if tt.HasText("Open File…") || tt.HasText("Open Folder…") || app.welcomeOpenMenu {
+			t.Fatal("macOS unified Open… should launch picker directly without a submenu")
+		}
+	} else {
+		saveShot(tt, "welcome_OpenMenu.png")
+		if err := tt.ChooseMenuItem("Project Notes"); err != nil {
+			t.Fatalf("choose recent folder: %v", err)
+		}
+		tt.Frame()
+		if app.workspaceRoot != recentDir || !app.showSidebar {
+			t.Fatalf("choosing recent folder did not open workspace: root=%q sidebar=%v", app.workspaceRoot, app.showSidebar)
+		}
 	}
 
 	// Compact minimum window size (720x480) check.
 	smallApp := NewApp()
 	small := ui.NewTester(smallApp.View, 720, 480)
-	for _, label := range []string{"Silkpane", "New File…", "Open…", "Theme: Paper", "Theme: Night"} {
+	for _, label := range []string{"Silkpane", "New File…", "Open…", "Drop a file or folder here to open"} {
 		r, ok := small.Find(label)
 		if !ok {
 			t.Fatalf("missing %q at 720x480", label)

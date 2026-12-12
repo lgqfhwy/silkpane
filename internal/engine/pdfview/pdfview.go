@@ -198,8 +198,7 @@ func (d *Document) Close() error {
 	return d.backend.Close()
 }
 
-// applySoftDarkInvert transforms white paper + dark ink into a comfortable Typora-Night
-// dark surface (#1E2024 background, soft light text) in-place with zero allocations.
+// applySoftDarkInvert inverts a PDF page in place for low-light reading.
 func applySoftDarkInvert(img *image.RGBA) {
 	pix := img.Pix
 	for i := 0; i+3 < len(pix); i += 4 {

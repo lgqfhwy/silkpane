@@ -18,11 +18,9 @@ func (a *App) renderSidebar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH 
 	if a.searchOpen && !a.palette.Open && c.Shortcut(0, ui.KeyEscape) {
 		a.ToggleFileSearch()
 	}
-	divider := pal.Border
-	if a.preset == theme.Paper {
-		pal.Text, pal.TextMuted = ui.RGB(51, 51, 51), ui.RGB(119, 119, 119)
-		pal.Border, divider = ui.RGB(233, 233, 233), ui.RGB(234, 234, 234)
-	}
+	pal.Text, pal.TextMuted = ui.RGB(51, 51, 51), ui.RGB(119, 119, 119)
+	pal.Border = ui.RGB(233, 233, 233)
+	divider := ui.RGB(234, 234, 234)
 	panel := ui.Column(c.Key("sidebar")).Label("Files sidebar").FillHeight().Shrink(0).Clip().PaddingRight(1).Background(pal.SidebarBg)
 	controls := doc == nil || doc.Kind != KindMarkdown || panel.Hovered() || a.searchOpen || a.folderMenuOpen
 	panel.Children(func() {

@@ -200,10 +200,9 @@ func printPages(text richtext.Text, pal theme.Palette) [][]pagePiece {
 
 func renderWordPaginatedView(c *ui.Context, doc *TabDoc, rt *richtext.Document, pal theme.Palette) {
 	text := rt.Text()
-	if doc.printPages == nil || !doc.printText.Same(text) || doc.printPalette != pal {
+	if doc.printPages == nil || !doc.printText.Same(text) {
 		doc.printPages = printPages(text, pal)
 		doc.printText = text
-		doc.printPalette = pal
 	}
 	pages := doc.printPages
 	ui.Scroll(c.Key("word-pages")).TrackScroll(&doc.WordScroll).Grow(1).FillWidth().Background(pal.DeskBg).Children(func() {

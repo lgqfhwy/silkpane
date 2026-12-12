@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/lgqfhwy/silkpane/internal/platform/osutil"
 	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
@@ -26,96 +27,55 @@ func (a *App) renderWelcomeLauncher(c *ui.Context, pal theme.Palette) {
 			}
 		})
 
-	canvas.Children(func() {
-		// Poised, distraction-free optical center
-		ui.Column(c.Key("welcome-stage")).Grow(1).FillWidth().Center().Padding(0, 32, 32, 32).Children(func() {
-			renderWelcomeMark(c, pal)
+	canvas.Center().Padding(0, 32, 36, 32).Children(func() {
+		renderWelcomeMark(c, pal)
 
-			ui.Text(c, "Silkpane").
-				MarginTop(14).
-				FontSize(26).FontWeight(500).LetterSpacing(-0.5).
-				TextColor(pal.Text)
+		ui.Text(c, "Silkpane").
+			MarginTop(14).
+			FontSize(26).FontWeight(500).LetterSpacing(-0.5).
+			TextColor(pal.Text)
 
-			// Only two calm, unmistakable actions: New File… and Open…
-			ui.Row(c.Key("welcome-actions")).MarginTop(26).Gap(10).AlignItems(ui.Center).Children(func() {
-				newBtn := ui.ButtonBase(c.Key("w-new")).Label("New File…").KeepFocus().
-					Row().Height(36).Padding(0, 18).Gap(8).Radius(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
-				newBg := pal.Text
-				if newBtn.Hovered() || a.welcomeNewOpen {
-					newBg = pal.Text.Mix(pal.PaperBg, 0.14)
-				}
-				newBtn.Background(newBg)
-				if !pal.Dark {
-					newBtn.Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.08))
-				}
-				newBtn.PopoverMenuButton(a.welcomeNewMenu, ui.PopoverMenuButtonOptions{Open: &a.welcomeNewOpen})
-				newBtn.Children(func() {
-					welcomeIcon(c, glyphNewFile, 14, pal.PaperBg)
-					ui.Text(c, "New File…").SingleLine().FontSize(13).FontWeight(500).TextColor(pal.PaperBg)
-				})
-
-				openBtn := ui.ButtonBase(c.Key("w-open")).Label("Open…").KeepFocus().
-					Row().Height(36).Padding(0, 18).Gap(8).Radius(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
-				openBg, openBorder := pal.PaperBg, pal.Border
-				if openBtn.Hovered() || a.welcomeOpenMenu {
-					openBg = pal.SidebarBg
-					if pal.Dark {
-						openBg = pal.Surface
-					}
-					openBorder = pal.TextMuted.Alpha(0.45)
-				}
-				openBtn.Background(openBg).Border(1, openBorder)
-				openBtn.PopoverMenuButton(a.welcomeOpenFileMenu, ui.PopoverMenuButtonOptions{Open: &a.welcomeOpenMenu})
-				openBtn.Children(func() {
-					welcomeIcon(c, glyphOpen, 14, pal.TextMuted)
-					ui.Text(c, "Open…").SingleLine().FontSize(13).FontWeight(500).TextColor(pal.Text)
-				})
+		ui.Row(c.Key("welcome-actions")).MarginTop(26).Gap(10).AlignItems(ui.Center).Children(func() {
+			newBtn := ui.ButtonBase(c.Key("w-new")).Label("New File…").KeepFocus().
+				Row().Height(36).Padding(0, 18).Gap(8).Radius(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+			newBg := pal.Text
+			if newBtn.Hovered() || a.welcomeNewOpen {
+				newBg = pal.Text.Mix(pal.PaperBg, 0.14)
+			}
+			newBtn.Background(newBg).Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.08))
+			newBtn.PopoverMenuButton(a.welcomeNewMenu, ui.PopoverMenuButtonOptions{Open: &a.welcomeNewOpen})
+			newBtn.Children(func() {
+				welcomeIcon(c, glyphNewFile, 14, pal.PaperBg)
+				ui.Text(c, "New File…").SingleLine().FontSize(13).FontWeight(500).TextColor(pal.PaperBg)
 			})
 
-			hint := "Drop a file or folder here to open"
-			hintInk := pal.TextMuted.Alpha(0.65)
-			if dragOver {
-				hint = "Release to open in Silkpane"
-				hintInk = pal.Accent
+			openBtn := ui.ButtonBase(c.Key("w-open")).Label("Open…").KeepFocus().
+				Row().Height(36).Padding(0, 18).Gap(8).Radius(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+			openBg, openBorder := pal.PaperBg, pal.Border
+			if openBtn.Hovered() || a.welcomeOpenMenu {
+				openBg = pal.SidebarBg
+				openBorder = pal.TextMuted.Alpha(0.45)
 			}
-			ui.Text(c, hint).MarginTop(20).SingleLine().FontSize(12).TextColor(hintInk)
+			openBtn.Background(openBg).Border(1, openBorder)
+			if !osutil.SupportsUnifiedOpen {
+				openBtn.PopoverMenuButton(a.welcomeOpenFileMenu, ui.PopoverMenuButtonOptions{Open: &a.welcomeOpenMenu})
+			}
+			openBtn.Children(func() {
+				welcomeIcon(c, glyphOpen, 14, pal.TextMuted)
+				ui.Text(c, "Open…").SingleLine().FontSize(13).FontWeight(500).TextColor(pal.Text)
+			})
+			if osutil.SupportsUnifiedOpen && openBtn.Clicked() {
+				a.OpenDialog()
+			}
 		})
 
-		// Quiet theme swatches at the bottom edge
-		ui.Row(c.Key("welcome-footer")).FillWidth().Padding(0, 24, 18, 24).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {
-			for _, p := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-				tpal := theme.Get(p)
-				swatchFill := tpal.PaperBg
-				switch p {
-				case theme.Newsprint:
-					swatchFill = ui.RGB(238, 229, 212)
-				case theme.Minimal:
-					swatchFill = ui.RGB(214, 216, 222)
-				}
-				active := a.preset == p
-				sw := ui.ButtonBase(c.Key(tpal.Name)).Label("Theme: "+tpal.Name).Tooltip("Theme: "+tpal.Name).
-					Role(ui.RoleRadio).Checked(active).KeepFocus().
-					Size(18, 18).Center().Radius(9).Cursor(ui.CursorPointer)
-				hovered := sw.Hovered()
-				sw.Draw(func(painter *ui.Painter, r ui.Rect) {
-					inner := ui.Rect{X: r.X + 3, Y: r.Y + 3, W: 12, H: 12}
-					if active {
-						painter.Stroke(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: 16, H: 16}, pal.Text.Alpha(0.55), 8, 1.2)
-					} else if hovered {
-						painter.Stroke(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: 16, H: 16}, pal.TextMuted.Alpha(0.35), 8, 1)
-					}
-					painter.Fill(inner, swatchFill, 6)
-					ring := tpal.TextMuted.Alpha(0.30)
-					if tpal.Dark && pal.Dark {
-						ring = pal.TextMuted.Alpha(0.50)
-					}
-					painter.Stroke(inner, ring, 6, 1)
-				})
-				if sw.Clicked() {
-					a.SetThemePreset(p)
-				}
-			}
-		})
+		hint := "Drop a file or folder here to open"
+		hintInk := pal.TextMuted.Alpha(0.65)
+		if dragOver {
+			hint = "Release to open in Silkpane"
+			hintInk = pal.Accent
+		}
+		ui.Text(c, hint).MarginTop(20).SingleLine().FontSize(12).TextColor(hintInk)
 	})
 }
 

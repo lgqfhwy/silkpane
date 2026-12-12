@@ -10,208 +10,202 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lgqfhwy/silkpane/internal/engine/ppt"
-	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
-func TestPowerPointEditingAcrossThemes(t *testing.T) {
-	for _, preset := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-		t.Run(theme.Get(preset).Name, func(t *testing.T) {
-			a := NewApp()
-			a.NewSample(KindPPT)
-			a.SetThemePreset(preset)
-			d := a.activeDoc()
-			tt := ui.NewTester(a.View, 1240, 800)
-			click := func(label string) {
-				t.Helper()
-				if err := tt.Click(label); err != nil {
-					t.Fatalf("%s: %v; %v", label, err, tt.Texts())
-				}
-				tt.Frame()
-			}
-			key := func(mod ui.Modifiers, k ui.Key) { tt.Key(mod, k); tt.Frame() }
-			selected := func() *ppt.Shape {
-				t.Helper()
-				sh := d.Deck.Slides[d.SlideIdx].FindShape(d.SelShapeID)
-				if sh == nil {
-					t.Fatal("missing selection")
-				}
-				return sh
-			}
-			click("+ Slide")
-			click("+ Text")
-			if selected().Kind != ppt.ShapeText {
-				t.Fatal("text insertion")
-			}
-			click("B")
-			click("I")
-			click("C")
-			click("A+")
-			click("Text ▾")
-			click("Blue")
-			sh := selected()
-			if !sh.Bold || !sh.Italic || sh.Align != ppt.AlignCenter || sh.FontSize != 19 || sh.Paragraphs[0].Runs[0].RGB != swatches[4] {
-				t.Fatalf("inspector style %+v", sh)
-			}
-			click("+ Shape ▾")
-			click("Right Arrow")
-			sh = selected()
-			if sh.PresetGeom != "rightArrow" {
-				t.Fatal("shape picker")
-			}
-			click("Fill ▾")
-			click("Sage")
-			click("Border ▾")
-			click("None")
-			if sh.HasStroke || sh.FillRGB != swatches[5] {
-				t.Fatal("swatches not applied")
-			}
-			oldX, oldY := sh.X, sh.Y
-			key(0, ui.KeyRight)
-			key(ui.Shift, ui.KeyUp)
-			if sh.X != oldX+1 || sh.Y != oldY-10 {
-				t.Fatal("nudge")
-			}
-			key(ui.Cmd, ui.KeyZ)
-			if selected().Y != oldY {
-				t.Fatal("undo nudge")
-			}
-			key(ui.Cmd|ui.Shift, ui.KeyZ)
-			if selected().Y != oldY-10 {
-				t.Fatal("redo nudge")
-			}
-			key(ui.Cmd, ui.KeyC)
-			key(ui.Cmd, ui.KeyD)
-			key(ui.Cmd, ui.KeyV)
-			count := len(d.Deck.Slides[d.SlideIdx].Shapes)
-			key(0, ui.KeyBackspace)
-			if len(d.Deck.Slides[d.SlideIdx].Shapes) != count-1 {
-				t.Fatal("delete shortcut")
-			}
-			click("+ Table")
-			sh = selected()
-			click("+Row")
-			click("+Col")
-			click("-Row")
-			click("-Col")
-			if len(sh.Table.Rows) != 3 || len(sh.Table.ColWidths) != 3 {
-				t.Fatal("table dimensions")
-			}
-			stage := func() (ui.Rect, float32) {
-				t.Helper()
-				r, ok := tt.Find("Slide canvas")
-				if !ok {
-					t.Fatal("canvas missing")
-				}
-				w, _ := d.Deck.StageSize()
-				return r, r.W / w
-			}
-			point := func(x, y float32) (float32, float32) { r, scale := stage(); return r.X + x*scale, r.Y + y*scale }
-			// Second column, second row. Hit-testing uses stage-local coordinates.
-			x, y := point(sh.X+sh.W*.5, sh.Y+sh.H*.5)
-			tt.ClickAt(x, y)
-			tt.Frame()
-			if d.SelTableRow != 1 || d.SelTableCol != 1 {
-				t.Fatalf("selected cell %d,%d", d.SelTableRow, d.SelTableCol)
-			}
-			tt.ClickAt(x, y)
-			tt.Frame()
-			tt.Frame()
-			if d.inline == nil {
-				t.Fatal("double click did not open cell editor")
-			}
-			tt.Type("result")
-			key(0, ui.KeyEnter)
-			if d.inline != nil || sh.Table.Cell(1, 1).Text() != "result" {
-				t.Fatalf("cell commit: %q", sh.Table.Cell(1, 1).Text())
-			}
-			click("Cell text")
-			key(ui.Cmd, ui.KeyA)
-			tt.Type("inspector")
-			tt.Frame()
-			if sh.Table.Cell(1, 1).Text() != "inspector" {
-				t.Fatal("inspector input")
-			}
-			click("Bg ▾")
-			click("Mist")
-			if d.Deck.Slides[d.SlideIdx].BgRGB != swatches[1] {
-				t.Fatal("background")
-			}
-			var img bytes.Buffer
-			_ = png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 160, 100)))
-			if err := d.insertImage("figure.png", img.Bytes()); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			sh = selected()
-			oldX, oldY = sh.X, sh.Y
-			x, y = point(sh.X+sh.W/2, sh.Y+sh.H/2)
-			tt.Press(x, y)
-			tt.Move(x+44, y+35)
-			tt.Release(x+44, y+35)
-			tt.Frame()
-			if sh.X == oldX || sh.Y == oldY {
-				t.Fatal("body drag did not move image")
-			}
-			ow, oh := sh.W, sh.H
-			x, y = point(sh.X+sh.W, sh.Y+sh.H)
-			tt.Move(x, y)
-			tt.Frame()
-			if tt.Cursor() != ui.CursorResizeNWSE {
-				t.Fatalf("corner cursor: %v", tt.Cursor())
-			}
-			tt.Press(x, y)
-			tt.Move(x+70, y+12)
-			tt.Release(x+70, y+12)
-			tt.Frame()
-			if sh.W <= ow || math.Abs(float64(sh.W/sh.H-ow/oh)) > .001 {
-				t.Fatalf("image corner drag %.2fx%.2f", sh.W, sh.H)
-			}
-			x, y = point(sh.X+sh.W, sh.Y+sh.H/2)
-			tt.Move(x, y)
-			tt.Frame()
-			if tt.Cursor() != ui.CursorResizeEW {
-				t.Fatalf("edge cursor: %v", tt.Cursor())
-			}
-			tt.Press(x, y)
-			tt.Move(x+30, y)
-			tt.Release(x+30, y)
-			tt.Frame()
-			if sh.H == oh || math.Abs(float64(sh.W/sh.H-ow/oh)) < .01 {
-				t.Fatal("edge resize")
-			}
-			click("Slides")
-			click("Duplicate slide")
-			if d.SlideIdx != 3 || len(d.Deck.Slides) != 4 {
-				t.Fatal("slide duplicate")
-			}
-			part := d.Deck.Slides[3].Part
-			click("Move slide up")
-			if d.SlideIdx != 2 || d.Deck.Slides[2].Part != part {
-				t.Fatal("move up")
-			}
-			click("Move slide down")
-			click("Delete slide")
-			if len(d.Deck.Slides) != 3 {
-				t.Fatal("slide delete")
-			}
-			click("Undo")
-			if len(d.Deck.Slides) != 4 {
-				t.Fatal("undo slide delete")
-			}
-			click("Redo")
-			click("Slides")
-			click("▶ Present")
-			if !d.Presenting {
-				t.Fatal("presenter")
-			}
-			key(0, ui.KeyLeft)
-			index := d.SlideIdx
-			key(ui.Cmd, ui.KeyD)
-			key(0, ui.KeyEscape)
-			if d.Presenting || index != 1 {
-				t.Fatal("presenter navigation")
-			}
-		})
+func TestPowerPointEditing(t *testing.T) {
+	a := NewApp()
+	a.NewSample(KindPPT)
+	d := a.activeDoc()
+	tt := ui.NewTester(a.View, 1240, 800)
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("%s: %v; %v", label, err, tt.Texts())
+		}
+		tt.Frame()
+	}
+	key := func(mod ui.Modifiers, k ui.Key) { tt.Key(mod, k); tt.Frame() }
+	selected := func() *ppt.Shape {
+		t.Helper()
+		sh := d.Deck.Slides[d.SlideIdx].FindShape(d.SelShapeID)
+		if sh == nil {
+			t.Fatal("missing selection")
+		}
+		return sh
+	}
+	click("+ Slide")
+	click("+ Text")
+	if selected().Kind != ppt.ShapeText {
+		t.Fatal("text insertion")
+	}
+	click("B")
+	click("I")
+	click("C")
+	click("A+")
+	click("Text ▾")
+	click("Blue")
+	sh := selected()
+	if !sh.Bold || !sh.Italic || sh.Align != ppt.AlignCenter || sh.FontSize != 19 || sh.Paragraphs[0].Runs[0].RGB != swatches[4] {
+		t.Fatalf("inspector style %+v", sh)
+	}
+	click("+ Shape ▾")
+	click("Right Arrow")
+	sh = selected()
+	if sh.PresetGeom != "rightArrow" {
+		t.Fatal("shape picker")
+	}
+	click("Fill ▾")
+	click("Sage")
+	click("Border ▾")
+	click("None")
+	if sh.HasStroke || sh.FillRGB != swatches[5] {
+		t.Fatal("swatches not applied")
+	}
+	oldX, oldY := sh.X, sh.Y
+	key(0, ui.KeyRight)
+	key(ui.Shift, ui.KeyUp)
+	if sh.X != oldX+1 || sh.Y != oldY-10 {
+		t.Fatal("nudge")
+	}
+	key(ui.Cmd, ui.KeyZ)
+	if selected().Y != oldY {
+		t.Fatal("undo nudge")
+	}
+	key(ui.Cmd|ui.Shift, ui.KeyZ)
+	if selected().Y != oldY-10 {
+		t.Fatal("redo nudge")
+	}
+	key(ui.Cmd, ui.KeyC)
+	key(ui.Cmd, ui.KeyD)
+	key(ui.Cmd, ui.KeyV)
+	count := len(d.Deck.Slides[d.SlideIdx].Shapes)
+	key(0, ui.KeyBackspace)
+	if len(d.Deck.Slides[d.SlideIdx].Shapes) != count-1 {
+		t.Fatal("delete shortcut")
+	}
+	click("+ Table")
+	sh = selected()
+	click("+Row")
+	click("+Col")
+	click("-Row")
+	click("-Col")
+	if len(sh.Table.Rows) != 3 || len(sh.Table.ColWidths) != 3 {
+		t.Fatal("table dimensions")
+	}
+	stage := func() (ui.Rect, float32) {
+		t.Helper()
+		r, ok := tt.Find("Slide canvas")
+		if !ok {
+			t.Fatal("canvas missing")
+		}
+		w, _ := d.Deck.StageSize()
+		return r, r.W / w
+	}
+	point := func(x, y float32) (float32, float32) { r, scale := stage(); return r.X + x*scale, r.Y + y*scale }
+	// Second column, second row. Hit-testing uses stage-local coordinates.
+	x, y := point(sh.X+sh.W*.5, sh.Y+sh.H*.5)
+	tt.ClickAt(x, y)
+	tt.Frame()
+	if d.SelTableRow != 1 || d.SelTableCol != 1 {
+		t.Fatalf("selected cell %d,%d", d.SelTableRow, d.SelTableCol)
+	}
+	tt.ClickAt(x, y)
+	tt.Frame()
+	tt.Frame()
+	if d.inline == nil {
+		t.Fatal("double click did not open cell editor")
+	}
+	tt.Type("result")
+	key(0, ui.KeyEnter)
+	if d.inline != nil || sh.Table.Cell(1, 1).Text() != "result" {
+		t.Fatalf("cell commit: %q", sh.Table.Cell(1, 1).Text())
+	}
+	click("Cell text")
+	key(ui.Cmd, ui.KeyA)
+	tt.Type("inspector")
+	tt.Frame()
+	if sh.Table.Cell(1, 1).Text() != "inspector" {
+		t.Fatal("inspector input")
+	}
+	click("Bg ▾")
+	click("Mist")
+	if d.Deck.Slides[d.SlideIdx].BgRGB != swatches[1] {
+		t.Fatal("background")
+	}
+	var img bytes.Buffer
+	_ = png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 160, 100)))
+	if err := d.insertImage("figure.png", img.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	sh = selected()
+	oldX, oldY = sh.X, sh.Y
+	x, y = point(sh.X+sh.W/2, sh.Y+sh.H/2)
+	tt.Press(x, y)
+	tt.Move(x+44, y+35)
+	tt.Release(x+44, y+35)
+	tt.Frame()
+	if sh.X == oldX || sh.Y == oldY {
+		t.Fatal("body drag did not move image")
+	}
+	ow, oh := sh.W, sh.H
+	x, y = point(sh.X+sh.W, sh.Y+sh.H)
+	tt.Move(x, y)
+	tt.Frame()
+	if tt.Cursor() != ui.CursorResizeNWSE {
+		t.Fatalf("corner cursor: %v", tt.Cursor())
+	}
+	tt.Press(x, y)
+	tt.Move(x+70, y+12)
+	tt.Release(x+70, y+12)
+	tt.Frame()
+	if sh.W <= ow || math.Abs(float64(sh.W/sh.H-ow/oh)) > .001 {
+		t.Fatalf("image corner drag %.2fx%.2f", sh.W, sh.H)
+	}
+	x, y = point(sh.X+sh.W, sh.Y+sh.H/2)
+	tt.Move(x, y)
+	tt.Frame()
+	if tt.Cursor() != ui.CursorResizeEW {
+		t.Fatalf("edge cursor: %v", tt.Cursor())
+	}
+	tt.Press(x, y)
+	tt.Move(x+30, y)
+	tt.Release(x+30, y)
+	tt.Frame()
+	if sh.H == oh || math.Abs(float64(sh.W/sh.H-ow/oh)) < .01 {
+		t.Fatal("edge resize")
+	}
+	click("Slides")
+	click("Duplicate slide")
+	if d.SlideIdx != 3 || len(d.Deck.Slides) != 4 {
+		t.Fatal("slide duplicate")
+	}
+	part := d.Deck.Slides[3].Part
+	click("Move slide up")
+	if d.SlideIdx != 2 || d.Deck.Slides[2].Part != part {
+		t.Fatal("move up")
+	}
+	click("Move slide down")
+	click("Delete slide")
+	if len(d.Deck.Slides) != 3 {
+		t.Fatal("slide delete")
+	}
+	click("Undo")
+	if len(d.Deck.Slides) != 4 {
+		t.Fatal("undo slide delete")
+	}
+	click("Redo")
+	click("Slides")
+	click("▶ Present")
+	if !d.Presenting {
+		t.Fatal("presenter")
+	}
+	key(0, ui.KeyLeft)
+	index := d.SlideIdx
+	key(ui.Cmd, ui.KeyD)
+	key(0, ui.KeyEscape)
+	if d.Presenting || index != 1 {
+		t.Fatal("presenter navigation")
 	}
 }
 

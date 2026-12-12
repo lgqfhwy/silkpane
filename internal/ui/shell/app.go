@@ -14,19 +14,19 @@ import (
 	"github.com/lgqfhwy/silkpane/internal/engine/excel"
 	"github.com/lgqfhwy/silkpane/internal/engine/ppt"
 	"github.com/lgqfhwy/silkpane/internal/engine/word"
+	"github.com/lgqfhwy/silkpane/internal/platform/osutil"
 	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
-// App owns the entire Silkpane Typora-minimal desktop workspace.
+var paperTheme = theme.Default().ToUITheme()
+
+// App owns the Silkpane desktop workspace.
 type App struct {
-	uiTheme            *ui.Theme
-	themePreset        theme.Preset
 	pptClipboard       *ppt.Shape
 	Win                *mygo.Window
 	tabs               []*TabDoc
 	activeIdx          int
 	nextID             int
-	preset             theme.Preset
 	showSidebar        bool
 	sidebarWidth       float32
 	searchOpen         bool
@@ -55,12 +55,11 @@ type App struct {
 // NewApp constructs the Silkpane application state.
 func NewApp() *App {
 	return &App{
-		preset:       theme.Paper,
 		sidebarWidth: 270,
 		nextID:       1,
 		palette: command.State{
 			Label:       "Command Palette",
-			Placeholder: "Type a command, format, or theme… (⌘K)",
+			Placeholder: "Type a command or format… (⌘K)",
 		},
 	}
 }
@@ -250,8 +249,25 @@ func (a *App) refreshWindow() {
 	}
 }
 
-// OpenDialog opens the native OS file picker, including extensionless source files.
+// OpenDialog opens the native OS picker. On macOS it allows selecting both
+// files and folders in a single panel; on Windows and Linux it opens files.
 func (a *App) OpenDialog() {
+	win := a.Win
+	if win == nil {
+		return
+	}
+	if osutil.SupportsUnifiedOpen {
+		win.Update(func() {
+			osutil.ShowUnifiedOpenPanel("Open", func(paths []string) {
+				win.Update(func() {
+					for _, p := range paths {
+						a.OpenPath(p)
+					}
+				})
+			})
+		})
+		return
+	}
 	go func() {
 		var codeExts []string
 		for _, lang := range editor.Languages() {
@@ -260,7 +276,7 @@ func (a *App) OpenDialog() {
 			}
 		}
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Parent:   a.Win,
+			Parent:   win,
 			Title:    "Open Document",
 			Multiple: true,
 			Filters: []mygo.FileFilter{
@@ -275,13 +291,11 @@ func (a *App) OpenDialog() {
 		if err != nil || len(paths) == 0 {
 			return
 		}
-		if a.Win != nil {
-			a.Win.Update(func() {
-				for _, p := range paths {
-					a.OpenPath(p)
-				}
-			})
-		}
+		win.Update(func() {
+			for _, p := range paths {
+				a.OpenPath(p)
+			}
+		})
 	}()
 }
 
@@ -360,12 +374,6 @@ func (a *App) ExportActivePDF() {
 	}()
 }
 
-// SetThemePreset switches the Typora-inspired visual theme live.
-func (a *App) SetThemePreset(p theme.Preset) {
-	a.preset = p
-	a.refreshWindow()
-}
-
 // ToggleSidebar shows or hides the workspace file tree.
 func (a *App) ToggleSidebar() {
 	a.showSidebar = !a.showSidebar
@@ -405,12 +413,8 @@ func (a *App) SaveActiveTo(path string) error {
 
 // View is the root MyGo native GPU frame renderer.
 func (a *App) View(c *ui.Context) {
-	pal := theme.Get(a.preset)
-	if a.uiTheme == nil || a.themePreset != a.preset {
-		a.themePreset = a.preset
-		a.uiTheme = pal.ToUITheme()
-	}
-	c.SetTheme(a.uiTheme)
+	c.SetTheme(paperTheme)
+	pal := theme.Default()
 
 	// Global keyboard shortcuts
 	switch {
@@ -587,10 +591,7 @@ func (a *App) renderTitleBar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH
 		if doc == nil {
 			return
 		}
-		ink := pal.Text
-		if a.preset == theme.Paper {
-			ink = ui.RGB(51, 51, 51)
-		}
+		ink := ui.RGB(51, 51, 51)
 		b := ui.ButtonBase(c.Key("document-menu")).Label("Document actions").KeepFocus().Height(barH).MaxWidthPercent(100).
 			Row().AlignItems(ui.Center).Gap(5).Clip().Cursor(ui.CursorPointer)
 		b.PopoverMenuButton(a.documentMenu, ui.PopoverMenuButtonOptions{Open: &a.titleMenuOpen})
@@ -677,10 +678,7 @@ func (a *App) titleAccessories(c *ui.Context, doc *TabDoc, pal theme.Palette, so
 }
 
 func (a *App) renderTabBar(c *ui.Context, pal theme.Palette) {
-	inactive, line := pal.Surface, pal.Border
-	if a.preset == theme.Paper {
-		inactive, line = ui.RGB(240, 240, 240), ui.RGB(226, 226, 226)
-	}
+	inactive, line := ui.RGB(240, 240, 240), ui.RGB(226, 226, 226)
 	ui.Row(c.Key("tabs")).Role(ui.RoleTabList).Label("Document tabs").FillWidth().Height(26).Shrink(0).Children(func() {
 		closeIdx := -1
 		for i, doc := range a.tabs {
@@ -777,17 +775,20 @@ func (a *App) renderStatusBar(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 			}
 		}
 		ui.Text(c, detail).FontSize(11).TextColor(pal.TextMuted)
-		ui.Box(c).Grow(1)
 		if a.statusNote != "" {
+			ui.Box(c).Grow(1)
 			ui.Text(c, a.statusNote).FontSize(11).TextColor(pal.TextMuted)
 		}
-		ui.Text(c, pal.Name).FontSize(11).TextColor(pal.TextMuted)
 	})
 }
 
 func (a *App) commandItems() []command.Item {
-	items := []command.Item{
-		{ID: "file.open", Title: "Open File…", Detail: "Word, Excel, PPT, Markdown, PDF, text, and source code", Keywords: "open load file", Shortcut: command.Shortcut{Mods: ui.Cmd, Key: ui.KeyO}},
+	openTitle := "Open File…"
+	if osutil.SupportsUnifiedOpen {
+		openTitle = "Open…"
+	}
+	return []command.Item{
+		{ID: "file.open", Title: openTitle, Detail: "Word, Excel, PPT, Markdown, PDF, text, source code, and folders", Keywords: "open load file folder", Shortcut: command.Shortcut{Mods: ui.Cmd, Key: ui.KeyO}},
 		{ID: "file.openfolder", Title: "Open Folder… (Workspace Sidebar)", Keywords: "open folder directory workspace"},
 		{ID: "file.save", Title: "Save", Detail: "Atomic lossless save", Keywords: "save write", Shortcut: command.Shortcut{Mods: ui.Cmd, Key: ui.KeyS}},
 		{ID: "file.saveas", Title: "Save As…", Detail: "Save to a new file path", Keywords: "save as", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyS}},
@@ -806,12 +807,7 @@ func (a *App) commandItems() []command.Item {
 		{ID: "view.mdmode", Title: "Cycle Markdown View (Live / Source / Split)", Keywords: "markdown live source split preview"},
 		{ID: "conv.md2docx", Title: "Convert Markdown → Word (.docx)", Detail: "Opens in a new Word tab", Keywords: "convert markdown word docx"},
 		{ID: "conv.md2pptx", Title: "Convert Markdown → PowerPoint (.pptx)", Detail: "Splits slides by headings / ---", Keywords: "convert markdown ppt slides"},
-		{ID: "theme.paper", Title: "Theme: Paper (Typora Light)", Keywords: "theme light paper"},
-		{ID: "theme.newsprint", Title: "Theme: Newsprint (Warm Serif Paper)", Keywords: "theme warm newsprint"},
-		{ID: "theme.minimal", Title: "Theme: Minimal (Crisp Monochrome)", Keywords: "theme minimal gray"},
-		{ID: "theme.night", Title: "Theme: Night (Low-Glare Dark)", Keywords: "theme dark night"},
 	}
-	return items
 }
 
 func (a *App) runCommand(c *ui.Context, id string) {
@@ -868,14 +864,6 @@ func (a *App) runCommand(c *ui.Context, id string) {
 		} else {
 			c.Toast("Switch to a Markdown tab first")
 		}
-	case "theme.paper":
-		a.preset = theme.Paper
-	case "theme.newsprint":
-		a.preset = theme.Newsprint
-	case "theme.minimal":
-		a.preset = theme.Minimal
-	case "theme.night":
-		a.preset = theme.Night
 	}
 }
 

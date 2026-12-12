@@ -21,7 +21,6 @@ import (
 	"github.com/lgqfhwy/silkpane/internal/engine/textdoc"
 	"github.com/lgqfhwy/silkpane/internal/engine/word"
 	"github.com/lgqfhwy/silkpane/internal/platform/osutil"
-	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
 // DocKind enumerates the natively supported document types.
@@ -164,7 +163,6 @@ type TabDoc struct {
 	WordPageMode bool // false = Typora Flow Mode, true = A4 Print Page View
 	WordScroll   ui.ScrollState
 	printText    richtext.Text
-	printPalette theme.Palette
 	printPages   [][]pagePiece
 	wordURL      string
 	wordFocus    bool
@@ -653,7 +651,7 @@ Write naturally without toolbars getting in your way. Move your cursor off any l
 
 ## Keyboard Shortcuts
 
-- ` + "`⌘K`" + ` — Command Palette (switch themes, convert formats, export PDF)
+- ` + "`⌘K`" + ` — Command Palette (search files, convert formats, export PDF)
 - ` + "`⌘O`" + ` / ` + "`⌘S`" + ` — Open / Save local file (or drag & drop any file onto this window)
 - ` + "`⌘⇧L`" + ` — Toggle the Files sidebar
 - ` + "`⌘/`" + ` — Switch Live / Source / Split mode

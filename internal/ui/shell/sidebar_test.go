@@ -85,7 +85,7 @@ func checkSearch(t *testing.T, tt *ui.Tester, open bool) {
 }
 
 func TestFileRowFilenameInk(t *testing.T) {
-	pal := theme.Get(theme.Paper)
+	pal := theme.Default()
 	pal.Text, pal.TextMuted = ui.RGB(180, 0, 0), ui.RGB(0, 135, 0)
 	for _, active := range []bool{false, true} {
 		tt := ui.NewTester(func(c *ui.Context) {
@@ -518,91 +518,83 @@ func TestSidebarResize(t *testing.T) {
 	}
 }
 
-func TestSidebarFilesAcrossThemes(t *testing.T) {
-	for _, preset := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-		pal := theme.Get(preset)
-		t.Run(pal.Name, func(t *testing.T) {
-			dir := t.TempDir()
-			path := workspaceFixture(t, dir, "Drafts/Working notes.Md", "# Draft")
-			workspaceFixture(t, dir, "Reference/Working notes.Md", "# Reference")
-			a := NewApp()
-			a.SetThemePreset(preset)
-			a.OpenFolder(dir)
-			a.OpenPath(path)
-			tt := ui.NewTester(a.View, 1180, 780)
-			awaitSidebar(t, tt, func() bool { return tt.HasText("Drafts") })
-			sidebarClick(t, tt, "Drafts")
-			label := filepath.Base(path)
-			awaitSidebar(t, tt, func() bool { _, ok := tt.AccessByRole(ui.RoleTreeItem, label); return ok })
-			checkSelection(t, tt, ui.RoleTreeItem, label, true)
-			checkSearch(t, tt, false)
-			if tt.HasText("Open Documents") {
-				t.Fatal("workspace document listed twice")
-			}
-			active, _ := tt.AccessByRole(ui.RoleTreeItem, label)
-			r := active.Bounds
-			if r.X != 0 || r.H != fileRowHeight || r.W != a.sidebarWidth-1 {
-				t.Fatalf("active row does not span the tree: %+v", r)
-			}
-			img := tt.Image()
-			y := int(r.Y + r.H/2)
-			marker := color.RGBA{pal.FileMarker.R, pal.FileMarker.G, pal.FileMarker.B, 255}
-			wash := color.RGBA{pal.FileSelection.R, pal.FileSelection.G, pal.FileSelection.B, 255}
-			if img.RGBAAt(0, y) != marker || img.RGBAAt(3, y) != marker || img.RGBAAt(4, y) != wash || img.RGBAAt(int(r.W)-1, y) != wash {
-				t.Fatal("active row must extend from the four-pixel marker to the divider")
-			}
-			selectedHeight := 0
-			for y := int(r.Y); y < int(r.Y+r.H); y++ {
-				if img.RGBAAt(0, y) == marker && img.RGBAAt(12, y) == wash {
-					selectedHeight++
-				}
-			}
-			if selectedHeight != 29 || img.RGBAAt(0, int(r.Y)) == marker || img.RGBAAt(0, int(r.Y+r.H)-1) == marker {
-				t.Fatalf("active selection covers %d pixels of a %v DIP step", selectedHeight, r.H)
-			}
-			border := color.RGBA{pal.Border.R, pal.Border.G, pal.Border.B, 255}
-			if preset == theme.Paper {
-				border = color.RGBA{234, 234, 234, 255}
-			}
-			for y := 0; y < img.Bounds().Dy(); y++ {
-				if got := img.RGBAAt(int(r.W), y); got != border {
-					t.Fatalf("divider interrupted at y=%d: got %v, want %v", y, got, border)
-				}
-			}
-			tt.Key(ui.Cmd|ui.Shift, ui.KeyF)
-			checkSearch(t, tt, true)
-			tt.Type("notes")
-			awaitSidebar(t, tt, func() bool { return len(a.files.matches) == 2 })
-			if tt.HasText("Drafts") || a.activeDoc().Editor.Buffer.String() != "# Draft" {
-				t.Fatal("search leaked into editor or showed unmatched folders")
-			}
-			sidebarClick(t, tt, "Close Search")
-			checkSearch(t, tt, false)
-			if a.fileFilter != "" || !tt.HasText("Drafts") {
-				t.Fatal("closing search did not restore the expanded tree")
-			}
-			for _, kind := range []DocKind{KindTXT, KindCode, KindWord, KindExcel, KindJSON, KindHTML, KindPPT} {
-				a.NewSample(kind)
-				tt.Frame()
-				checkSearch(t, tt, false)
-				if !tt.HasText("Open Documents") {
-					t.Fatal("missing untitled document")
-				}
-			}
-			sidebarClick(t, tt, "Slides")
-			sidebarClick(t, tt, "Slide 2")
-			if a.activeDoc().SlideIdx != 1 || !a.showSidebar || !a.activeDoc().ShowSlides {
-				t.Fatal("slide strip interfered with Files")
-			}
-			tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
-			if !tt.HasText("Slide 2") || tt.HasText("Resize sidebar") {
-				t.Fatal("hiding Files also hid the slide strip")
-			}
-			sidebarClick(t, tt, "Slides")
-			if _, ok := tt.Find("Slide 2"); ok || a.showSidebar {
-				t.Fatal("closing the slide strip opened Files")
-			}
-		})
+func TestSidebarFiles(t *testing.T) {
+	pal := theme.Default()
+	dir := t.TempDir()
+	path := workspaceFixture(t, dir, "Drafts/Working notes.Md", "# Draft")
+	workspaceFixture(t, dir, "Reference/Working notes.Md", "# Reference")
+	a := NewApp()
+	a.OpenFolder(dir)
+	a.OpenPath(path)
+	tt := ui.NewTester(a.View, 1180, 780)
+	awaitSidebar(t, tt, func() bool { return tt.HasText("Drafts") })
+	sidebarClick(t, tt, "Drafts")
+	label := filepath.Base(path)
+	awaitSidebar(t, tt, func() bool { _, ok := tt.AccessByRole(ui.RoleTreeItem, label); return ok })
+	checkSelection(t, tt, ui.RoleTreeItem, label, true)
+	checkSearch(t, tt, false)
+	if tt.HasText("Open Documents") {
+		t.Fatal("workspace document listed twice")
+	}
+	active, _ := tt.AccessByRole(ui.RoleTreeItem, label)
+	r := active.Bounds
+	if r.X != 0 || r.H != fileRowHeight || r.W != a.sidebarWidth-1 {
+		t.Fatalf("active row does not span the tree: %+v", r)
+	}
+	img := tt.Image()
+	y := int(r.Y + r.H/2)
+	marker := color.RGBA{pal.FileMarker.R, pal.FileMarker.G, pal.FileMarker.B, 255}
+	wash := color.RGBA{pal.FileSelection.R, pal.FileSelection.G, pal.FileSelection.B, 255}
+	if img.RGBAAt(0, y) != marker || img.RGBAAt(3, y) != marker || img.RGBAAt(4, y) != wash || img.RGBAAt(int(r.W)-1, y) != wash {
+		t.Fatal("active row must extend from the four-pixel marker to the divider")
+	}
+	selectedHeight := 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		if img.RGBAAt(0, y) == marker && img.RGBAAt(12, y) == wash {
+			selectedHeight++
+		}
+	}
+	if selectedHeight != 29 || img.RGBAAt(0, int(r.Y)) == marker || img.RGBAAt(0, int(r.Y+r.H)-1) == marker {
+		t.Fatalf("active selection covers %d pixels of a %v DIP step", selectedHeight, r.H)
+	}
+	border := color.RGBA{234, 234, 234, 255}
+	for y := 0; y < img.Bounds().Dy(); y++ {
+		if got := img.RGBAAt(int(r.W), y); got != border {
+			t.Fatalf("divider interrupted at y=%d: got %v, want %v", y, got, border)
+		}
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyF)
+	checkSearch(t, tt, true)
+	tt.Type("notes")
+	awaitSidebar(t, tt, func() bool { return len(a.files.matches) == 2 })
+	if tt.HasText("Drafts") || a.activeDoc().Editor.Buffer.String() != "# Draft" {
+		t.Fatal("search leaked into editor or showed unmatched folders")
+	}
+	sidebarClick(t, tt, "Close Search")
+	checkSearch(t, tt, false)
+	if a.fileFilter != "" || !tt.HasText("Drafts") {
+		t.Fatal("closing search did not restore the expanded tree")
+	}
+	for _, kind := range []DocKind{KindTXT, KindCode, KindWord, KindExcel, KindJSON, KindHTML, KindPPT} {
+		a.NewSample(kind)
+		tt.Frame()
+		checkSearch(t, tt, false)
+		if !tt.HasText("Open Documents") {
+			t.Fatal("missing untitled document")
+		}
+	}
+	sidebarClick(t, tt, "Slides")
+	sidebarClick(t, tt, "Slide 2")
+	if a.activeDoc().SlideIdx != 1 || !a.showSidebar || !a.activeDoc().ShowSlides {
+		t.Fatal("slide strip interfered with Files")
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
+	if !tt.HasText("Slide 2") || tt.HasText("Resize sidebar") {
+		t.Fatal("hiding Files also hid the slide strip")
+	}
+	sidebarClick(t, tt, "Slides")
+	if _, ok := tt.Find("Slide 2"); ok || a.showSidebar {
+		t.Fatal("closing the slide strip opened Files")
 	}
 }
 
@@ -679,139 +671,129 @@ func BenchmarkSidebarDrag(b *testing.B) {
 }
 
 func TestSidebarOutlineAndFileViews(t *testing.T) {
-	for _, preset := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-		t.Run(theme.Get(preset).Name, func(t *testing.T) {
-			dir := t.TempDir()
-			text := "# First\n\n" + strings.Repeat("A paragraph.\n\n", 80) + "## Destination\n\n```\n# Fenced example\n```\n"
-			path := workspaceFixture(t, dir, "README.md", text)
-			for _, name := range []string{"src/notes.md", "src/nested/other.go", "dist/notes.md", "go.mod", "go.sum", ".gitignore", ".git/secret", ".DS_Store"} {
-				workspaceFixture(t, dir, name, "")
-			}
-			a := NewApp()
-			a.SetThemePreset(preset)
-			a.OpenFolder(dir)
-			a.OpenPath(path)
-			tt := ui.NewTester(a.View, 1000, 640)
-			awaitSidebar(t, tt, func() bool { return a.files.root.Loaded })
-			root, ok := tt.AccessByRole(ui.RoleTreeItem, filepath.Base(dir))
-			if !ok || !root.Expanded || a.files.root.Depth != 0 || !tt.HasText("FILES") || tt.HasText("OUTLINE") {
-				t.Fatalf("default tree root or header: %+v", root)
-			}
-			tt.Move(90, 160)
-			sidebarClick(t, tt, "Switch to Outline")
-			if tt.HasText("FILES") || !tt.HasText("OUTLINE") || !tt.HasText("First") || tt.HasText("Fenced example") {
-				t.Fatal("outline does not reflect document headings")
-			}
-			sidebarClick(t, tt, "Destination")
-			st := a.activeDoc().Editor
-			if st.Buffer.Line(st.CursorPos().Line) != "## Destination" {
-				t.Fatal("heading click failed to reveal its source line")
-			}
-			checkHeadingInViewport(t, tt, a.activeDoc())
-			st.GoTo(editor.Pos{})
-			st.Insert("# New heading\n")
-			tt.Frame()
-			if !tt.HasText("New heading") {
-				t.Fatal("outline did not update after edit")
-			}
-			sidebarClick(t, tt, "Switch to Files")
-			sidebarClick(t, tt, "src")
-			awaitSidebar(t, tt, func() bool { return tt.HasText("nested") })
-			sidebarClick(t, tt, "Switch to File List")
-			awaitSidebar(t, tt, func() bool { return tt.HasText("other.go") })
-			_, folderRow := tt.AccessByRole(ui.RoleTreeItem, "src")
-			if !tt.HasText("go.mod") || !tt.HasText("go.sum") || !tt.HasText(".gitignore") || tt.HasText("secret") || tt.HasText(".DS_Store") || folderRow {
-				t.Fatal("flat file list has unexpected contents")
-			}
-			matches := 0
-			for _, e := range a.files.index {
-				if e.Name == "notes.md" {
-					matches++
-				}
-			}
-			if matches != 2 {
-				t.Fatal("duplicate basenames must remain independently addressable")
-			}
-			sidebarClick(t, tt, "Switch to Outline")
-			sidebarClick(t, tt, "Switch to Files")
-			if !tt.HasText("other.go") {
-				t.Fatal("return from outline lost the flat presentation")
-			}
-			sidebarClick(t, tt, "Switch to File Tree")
-			if !tt.HasText("nested") || tt.HasText("other.go") {
-				t.Fatal("return to tree lost folder expansion")
-			}
-		})
+	dir := t.TempDir()
+	text := "# First\n\n" + strings.Repeat("A paragraph.\n\n", 80) + "## Destination\n\n```\n# Fenced example\n```\n"
+	path := workspaceFixture(t, dir, "README.md", text)
+	for _, name := range []string{"src/notes.md", "src/nested/other.go", "dist/notes.md", "go.mod", "go.sum", ".gitignore", ".git/secret", ".DS_Store"} {
+		workspaceFixture(t, dir, name, "")
+	}
+	a := NewApp()
+	a.OpenFolder(dir)
+	a.OpenPath(path)
+	tt := ui.NewTester(a.View, 1000, 640)
+	awaitSidebar(t, tt, func() bool { return a.files.root.Loaded })
+	root, ok := tt.AccessByRole(ui.RoleTreeItem, filepath.Base(dir))
+	if !ok || !root.Expanded || a.files.root.Depth != 0 || !tt.HasText("FILES") || tt.HasText("OUTLINE") {
+		t.Fatalf("default tree root or header: %+v", root)
+	}
+	tt.Move(90, 160)
+	sidebarClick(t, tt, "Switch to Outline")
+	if tt.HasText("FILES") || !tt.HasText("OUTLINE") || !tt.HasText("First") || tt.HasText("Fenced example") {
+		t.Fatal("outline does not reflect document headings")
+	}
+	sidebarClick(t, tt, "Destination")
+	st := a.activeDoc().Editor
+	if st.Buffer.Line(st.CursorPos().Line) != "## Destination" {
+		t.Fatal("heading click failed to reveal its source line")
+	}
+	checkHeadingInViewport(t, tt, a.activeDoc())
+	st.GoTo(editor.Pos{})
+	st.Insert("# New heading\n")
+	tt.Frame()
+	if !tt.HasText("New heading") {
+		t.Fatal("outline did not update after edit")
+	}
+	sidebarClick(t, tt, "Switch to Files")
+	sidebarClick(t, tt, "src")
+	awaitSidebar(t, tt, func() bool { return tt.HasText("nested") })
+	sidebarClick(t, tt, "Switch to File List")
+	awaitSidebar(t, tt, func() bool { return tt.HasText("other.go") })
+	_, folderRow := tt.AccessByRole(ui.RoleTreeItem, "src")
+	if !tt.HasText("go.mod") || !tt.HasText("go.sum") || !tt.HasText(".gitignore") || tt.HasText("secret") || tt.HasText(".DS_Store") || folderRow {
+		t.Fatal("flat file list has unexpected contents")
+	}
+	matches := 0
+	for _, e := range a.files.index {
+		if e.Name == "notes.md" {
+			matches++
+		}
+	}
+	if matches != 2 {
+		t.Fatal("duplicate basenames must remain independently addressable")
+	}
+	sidebarClick(t, tt, "Switch to Outline")
+	sidebarClick(t, tt, "Switch to Files")
+	if !tt.HasText("other.go") {
+		t.Fatal("return from outline lost the flat presentation")
+	}
+	sidebarClick(t, tt, "Switch to File Tree")
+	if !tt.HasText("nested") || tt.HasText("other.go") {
+		t.Fatal("return to tree lost folder expansion")
 	}
 }
 
 func TestMarkdownSidebarHoverAndPopover(t *testing.T) {
-	for _, preset := range []theme.Preset{theme.Paper, theme.Newsprint, theme.Minimal, theme.Night} {
-		t.Run(theme.Get(preset).Name, func(t *testing.T) {
-			dir := t.TempDir()
-			a := NewApp()
-			a.SetThemePreset(preset)
-			a.OpenFolder(dir)
-			a.OpenPath(workspaceFixture(t, dir, "README.md", "# Project"))
-			tt := ui.NewTester(a.View, 1000, 640)
-			check := func(want bool) {
-				t.Helper()
-				for _, name := range []string{"Switch to Outline", "Toggle file search", "New Markdown file", "Workspace actions", "Switch to File List", "Workspace footer"} {
-					if _, ok := tt.Find(name); ok != want {
-						t.Fatalf("%s visible=%v, want %v", name, ok, want)
-					}
-				}
-				if _, ok := tt.AccessByRole(ui.RoleMenuButton, filepath.Base(dir)); ok != want {
-					t.Fatalf("folder menu visibility %v", ok)
-				}
-				if !tt.HasText("FILES") {
-					t.Fatal("header disappeared with controls")
-				}
+	dir := t.TempDir()
+	a := NewApp()
+	a.OpenFolder(dir)
+	a.OpenPath(workspaceFixture(t, dir, "README.md", "# Project"))
+	tt := ui.NewTester(a.View, 1000, 640)
+	check := func(want bool) {
+		t.Helper()
+		for _, name := range []string{"Switch to Outline", "Toggle file search", "New Markdown file", "Workspace actions", "Switch to File List", "Workspace footer"} {
+			if _, ok := tt.Find(name); ok != want {
+				t.Fatalf("%s visible=%v, want %v", name, ok, want)
 			}
-			tt.Move(700, 300)
-			check(false)
-			tt.Move(120, 300)
-			check(true)
-			folder, _ := tt.AccessByRole(ui.RoleMenuButton, filepath.Base(dir))
-			create, _ := tt.Find("New Markdown file")
-			more, _ := tt.Find("Workspace actions")
-			view, _ := tt.Find("Switch to File List")
-			if create.X+create.W/2 != 14 || view.X+view.W/2 != 269-14 || more.X+more.W/2 != 269-40 ||
-				folder.Bounds.X != create.X+create.W || folder.Bounds.X+folder.Bounds.W != more.X || create.Y != more.Y || more.Y != view.Y {
-				t.Fatalf("footer positions: %+v %+v %+v %+v", create, folder.Bounds, more, view)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleMenuButton, filepath.Base(dir)); ok != want {
+			t.Fatalf("folder menu visibility %v", ok)
+		}
+		if !tt.HasText("FILES") {
+			t.Fatal("header disappeared with controls")
+		}
+	}
+	tt.Move(700, 300)
+	check(false)
+	tt.Move(120, 300)
+	check(true)
+	folder, _ := tt.AccessByRole(ui.RoleMenuButton, filepath.Base(dir))
+	create, _ := tt.Find("New Markdown file")
+	more, _ := tt.Find("Workspace actions")
+	view, _ := tt.Find("Switch to File List")
+	if create.X+create.W/2 != 14 || view.X+view.W/2 != 269-14 || more.X+more.W/2 != 269-40 ||
+		folder.Bounds.X != create.X+create.W || folder.Bounds.X+folder.Bounds.W != more.X || create.Y != more.Y || more.Y != view.Y {
+		t.Fatalf("footer positions: %+v %+v %+v %+v", create, folder.Bounds, more, view)
+	}
+	tt.ClickAt(folder.Bounds.X+folder.Bounds.W/2, folder.Bounds.Y+13)
+	for _, opener := range []string{"folder label", "Workspace actions"} {
+		if opener == "Workspace actions" {
+			sidebarClick(t, tt, opener)
+		}
+		tt.Move(700, 300)
+		check(true)
+		for _, label := range []string{"New File", "Search", "Reveal in Finder", "Open Folder…", "Refresh Folder", "Group By Folder", "Sort by Name", "Sort by Modification Date", "Recent Locations"} {
+			if _, ok := tt.Access(label); !ok {
+				t.Fatalf("%s missing from %s menu", label, opener)
 			}
-			tt.ClickAt(folder.Bounds.X+folder.Bounds.W/2, folder.Bounds.Y+13)
-			for _, opener := range []string{"folder label", "Workspace actions"} {
-				if opener == "Workspace actions" {
-					sidebarClick(t, tt, opener)
-				}
-				tt.Move(700, 300)
-				check(true)
-				for _, label := range []string{"New File", "Search", "Reveal in Finder", "Open Folder…", "Refresh Folder", "Group By Folder", "Sort by Name", "Sort by Modification Date", "Recent Locations"} {
-					if _, ok := tt.Access(label); !ok {
-						t.Fatalf("%s missing from %s menu", label, opener)
-					}
-				}
-				tt.Key(0, ui.KeyEscape)
-				tt.Frame()
-				check(false)
-				tt.Move(120, 300)
-			}
-			tt.Key(ui.Cmd|ui.Shift, ui.KeyF)
-			tt.Move(700, 300)
-			checkSearch(t, tt, true)
-			if _, ok := tt.Find("Workspace footer"); ok {
-				t.Fatal("footer visible during search")
-			}
-			tt.Key(0, ui.KeyEscape)
-			check(false)
-			tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
-			tt.Move(975, 13)
-			sidebarClick(t, tt, "Toggle sidebar")
-			if !a.showSidebar {
-				t.Fatal("mouse could not reopen the sidebar")
-			}
-		})
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		check(false)
+		tt.Move(120, 300)
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyF)
+	tt.Move(700, 300)
+	checkSearch(t, tt, true)
+	if _, ok := tt.Find("Workspace footer"); ok {
+		t.Fatal("footer visible during search")
+	}
+	tt.Key(0, ui.KeyEscape)
+	check(false)
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
+	tt.Move(975, 13)
+	sidebarClick(t, tt, "Toggle sidebar")
+	if !a.showSidebar {
+		t.Fatal("mouse could not reopen the sidebar")
 	}
 }
 
@@ -1010,7 +992,7 @@ func TestScrollableOutlinePopover(t *testing.T) {
 }
 
 func TestTreeRowGeometry(t *testing.T) {
-	pal := theme.Get(theme.Paper)
+	pal := theme.Default()
 	pal.TextMuted = ui.RGB(0, 0, 0)
 	entries := []fsEntry{
 		{Name: "Root", IsDir: true, Expanded: true},
@@ -1240,7 +1222,7 @@ func TestOutlineSearchAndCaretMarker(t *testing.T) {
 	tt := ui.NewTester(a.View, 850, 500)
 	tt.Move(90, 45)
 	sidebarClick(t, tt, "Switch to Outline")
-	pal := theme.Get(theme.Paper)
+	pal := theme.Default()
 	asRGBA := func(c ui.Color) color.RGBA { return color.RGBA{c.R, c.G, c.B, 255} }
 	check := func(label string, want bool) {
 		t.Helper()

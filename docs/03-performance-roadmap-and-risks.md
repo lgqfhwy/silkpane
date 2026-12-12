@@ -77,7 +77,7 @@ silkpane/
 │   └── silkpane/                 # 应用主入口（极速冷启、文件关联与命令行参数路由）
 ├── internal/
 │   ├── app/                      # 应用生命周期、多标签/单窗自适应壳层、Cmd+K 命令注册表
-│   ├── theme/                    # Typora 风格极简主题系统（Paper / Newsprint / Minimal / Night）
+│   ├── theme/                    # Paper 纸白界面与语法高亮配色
 │   ├── platform/
 │   │   ├── gfx/                  # 统一 2D 矢量画布接口（屏蔽 mygo/ui 变动 + 直出 PDF）
 │   │   ├── mygoadapter/          # egoist/mygo 绑定实现（Metal/D3D11/Vulkan、IME、毛玻璃、剪贴板）
@@ -124,7 +124,7 @@ silkpane/
 ### Phase 1：Typora 级极简壳层 + Markdown + PDF 查看 + TXT / JSON / HTML 模块（第 4–10 周）
 - **目标**：**率先交付一款“超越 Typora 速度与体积极限的原生全能文档/阅读/文本神器”**，一次性跑通公共底座（Rope、词法高亮、Focus/打字机模式、大纲侧栏、`Cmd+K`、GPU 纹理缓存、矢量 PDF 导出与原生 PDF 查看）。
 - **交付物**：
-  - 完整极简无边框壳层（默认零工具栏、4 套极简主题、隐藏式大纲/文件树侧栏、`Cmd+K`）。
+  - 完整极简无边框壳层（默认零工具栏、Paper 纸白主题、隐藏式大纲/文件树侧栏、`Cmd+K`）。
   - Markdown 即时渲染 / 源码 / 分屏三态、表格编辑、轻量流程图与公式、PDF 导出。
   - **PDF 极速查看**：macOS PDFKit / WinRT `Windows.Data.Pdf` / Linux Poppler 零 CGO 渲染、120fps GPU 分块缩放、目录大纲、全文搜索高亮、文字复制与护眼暗色 Shader。
   - TXT/LOG GB 级秒开 + 编码自动识别；JSON 源码/折叠树/JSONPath/一键格式化校验；HTML 源码 + 零浏览器纯 Go 原生预览与转 Markdown。
