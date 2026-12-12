@@ -1,0 +1,5 @@
+myoffice
+myoffice.exe
+dist/
+*.tmp
+.DS_Store
