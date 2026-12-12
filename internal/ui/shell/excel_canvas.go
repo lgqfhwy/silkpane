@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/lgqfhwy/my_office/internal/engine/excel"
-	"github.com/lgqfhwy/my_office/internal/theme"
+	"github.com/lgqfhwy/silkpane/internal/engine/excel"
+	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
 const (

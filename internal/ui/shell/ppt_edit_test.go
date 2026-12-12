@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/lgqfhwy/my_office/internal/engine/ppt"
-	"github.com/lgqfhwy/my_office/internal/theme"
+	"github.com/lgqfhwy/silkpane/internal/engine/ppt"
+	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
 func TestPowerPointEditingAcrossThemes(t *testing.T) {

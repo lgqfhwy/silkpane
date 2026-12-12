@@ -1,6 +1,7 @@
 GO ?= $(shell if [ -x "$(HOME)/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.darwin-arm64/bin/go" ]; then echo "$(HOME)/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.darwin-arm64/bin/go"; else echo "go"; fi)
 export CGO_ENABLED = 0
 LDFLAGS = -s -w -X github.com/egoist/mygo.production=1
+LDFLAGS += -X github.com/egoist/mygo.packageName=Silkpane -X github.com/egoist/mygo.packageIdentifier=com.lgqfhwy.silkpane
 TARGET_OS ?= $(shell GOTOOLCHAIN=auto $(GO) env GOOS)
 TARGET_ARCH ?= $(shell GOTOOLCHAIN=auto $(GO) env GOARCH)
 # Bound code growth from the UI, document engines and their dependencies.
@@ -25,18 +26,18 @@ LINK_darwin_amd64 = -funcalign=1
 LINK_windows = -funcalign=1
 
 define release
-$(ENV_$(1)_$(2)) GOOS=$(1) GOARCH=$(2) CGO_ENABLED=0 GOTOOLCHAIN=auto $(GO) build -trimpath -tags mygo_noinspector,mygo_nowebview$(TAGS_$(1)_$(2)) $(COMPILE_$(1)) $(COMPILE_$(1)_$(2)) -ldflags="$(strip $(LDFLAGS) $(LINK_$(1)) $(LINK_$(1)_$(2)))" -o $(3) ./cmd/myoffice
+$(ENV_$(1)_$(2)) GOOS=$(1) GOARCH=$(2) CGO_ENABLED=0 GOTOOLCHAIN=auto $(GO) build -trimpath -tags mygo_noinspector,mygo_nowebview$(TAGS_$(1)_$(2)) $(COMPILE_$(1)) $(COMPILE_$(1)_$(2)) -ldflags="$(strip $(LDFLAGS) $(LINK_$(1)) $(LINK_$(1)_$(2)))" -o $(3) ./cmd/silkpane
 @test "$$(wc -c < $(3))" -lt 15000000 || { echo "$(3) exceeds the 15 MB release budget"; exit 1; }
 endef
 
 .PHONY: build run test bench vet cross clean
 
 build:
-	$(call release,$(TARGET_OS),$(TARGET_ARCH),./myoffice)
-	@ls -lh ./myoffice
+	$(call release,$(TARGET_OS),$(TARGET_ARCH),./silkpane)
+	@ls -lh ./silkpane
 
 run: build
-	./myoffice
+	./silkpane
 
 test:
 	GOTOOLCHAIN=auto $(GO) test -v ./internal/...
@@ -49,13 +50,13 @@ vet:
 
 cross:
 	mkdir -p dist
-	$(call release,darwin,arm64,dist/myoffice-darwin-arm64)
-	$(call release,darwin,amd64,dist/myoffice-darwin-amd64)
-	$(call release,linux,amd64,dist/myoffice-linux-amd64)
-	$(call release,linux,arm64,dist/myoffice-linux-arm64)
-	$(call release,windows,amd64,dist/myoffice-windows-amd64.exe)
-	$(call release,windows,arm64,dist/myoffice-windows-arm64.exe)
+	$(call release,darwin,arm64,dist/silkpane-darwin-arm64)
+	$(call release,darwin,amd64,dist/silkpane-darwin-amd64)
+	$(call release,linux,amd64,dist/silkpane-linux-amd64)
+	$(call release,linux,arm64,dist/silkpane-linux-arm64)
+	$(call release,windows,amd64,dist/silkpane-windows-amd64.exe)
+	$(call release,windows,arm64,dist/silkpane-windows-arm64.exe)
 	@ls -lh dist/
 
 clean:
-	rm -rf ./myoffice dist/
+	rm -rf ./silkpane dist/

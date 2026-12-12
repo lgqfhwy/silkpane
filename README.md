@@ -1,4 +1,4 @@
-# MyOffice —— 基于 `egoist/mygo` 的极速、极简、极优雅跨平台办公套件方案
+# Silkpane —— 基于 `egoist/mygo` 的极速、极简、极优雅跨平台办公套件方案
 
 > **愿景**：用纯 Go 与原生 GPU 渲染，打造世界上**启动最快、包体最小、内存最省、界面如 Typora 般极致简洁优雅**的跨平台桌面办公与文档套件，一站式原生支持 **Word (`.docx`)、Excel (`.xlsx`/`.csv`)、PowerPoint (`.pptx`)、Markdown (`.md`)、PDF 查看 (`.pdf`)、TXT (`.txt`/`.log`)、JSON (`.json`/`.jsonl`) 与 HTML (`.html`)**。
 
@@ -6,7 +6,7 @@
 
 ## 核心目标指标（对标“包体最小、速度最快”）
 
-| 性能 / 体验维度 | 传统重型套件 (MS Office / LibreOffice) | Electron / Web 套件 (OnlyOffice / Typora 等) | **MyOffice (MyGo 原生 GPU + 极限瘦身架构)** |
+| 性能 / 体验维度 | 传统重型套件 (MS Office / LibreOffice) | Electron / Web 套件 (OnlyOffice / Typora 等) | **Silkpane (MyGo 原生 GPU + 极限瘦身架构)** |
 | :--- | :--- | :--- | :--- |
 | **核心可执行文件体积** | 800 MB ~ 4 GB | 150 MB ~ 500 MB | **< 12–15 MB**（压缩发布包 **< 8–10 MB**，零外部运行时） |
 | **冷启动到首帧（TTFF）** | 1.5 s ~ 4.0 s | 0.8 s ~ 5.0 s | **< 50–80 ms**（按需懒初始化，点击即开零闪屏） |
@@ -63,23 +63,23 @@ flowchart TB
 
 ## 本地调研与方案文档导航
 
-1. **[01-research-report.md](file:///Users/lgqfhwy/Documents/my_projects/my_office/docs/01-research-report.md)** — **深度调研报告**
+1. **[01-research-report.md](docs/01-research-report.md)** — **深度调研报告**
    - `egoist/mygo` 框架源码级能力评估与当前 `v1.0.0-beta` 局限分析
    - 主流 Office 与 Markdown 竞品（MS Office / WPS / LibreOffice / OnlyOffice / Apple iWork / Typora）架构与性能对比
    - 纯 Go 办公/文本/JSON/HTML/PDF 生态库全景调研与协议/体积审查
 
-2. **[02-architecture-and-design.md](file:///Users/lgqfhwy/Documents/my_projects/my_office/docs/02-architecture-and-design.md)** — **产品哲学与系统架构设计方案**
+2. **[02-architecture-and-design.md](docs/02-architecture-and-design.md)** — **产品哲学与系统架构设计方案**
    - **对标 Typora 的极简交互与视觉设计系统**（默认零工具栏、即时渲染、Focus/打字机模式、按需浮现控件）
    - 三大技术路线对比与纯 Native GPU 选型依据
    - 统一文档内核与 **OOXML 无损回写（Round-Trip）** 架构
    - **Word / Excel / PPT / Markdown / PDF 查看 / TXT / JSON / HTML** 六大引擎模块深度技术方案
    - **开源组件清单与架构映射总表**（含全部仓库链接、协议与包体积影响评估）
 
-3. **[03-performance-roadmap-and-risks.md](file:///Users/lgqfhwy/Documents/my_projects/my_office/docs/03-performance-roadmap-and-risks.md)** — **极致性能与极限包体工程、目录结构与落地路线图**
+3. **[03-performance-roadmap-and-risks.md](docs/03-performance-roadmap-and-risks.md)** — **极致性能与极限包体工程、目录结构与落地路线图**
    - 冷启动 `< 80 ms`、单二进制 `< 15 MB`、空载 `< 20 MB` 的硬核优化与瘦身工程规范（含 `Chroma` 体积陷阱规避、SWAR/SIMD 扫描、零分配热路径）
    - Go Monorepo 目录结构、分阶段研发路线图（Phase 0 → v1.0）与风险应对矩阵
 
-4. **[04-opensource-components.md](file:///Users/lgqfhwy/Documents/my_projects/my_office/docs/04-opensource-components.md)** — **开源组件清单与源码调研导航**
+4. **[04-opensource-components.md](docs/04-opensource-components.md)** — **开源组件清单与源码调研导航**
    - 全部核心依赖、参考实现与协议避坑清单的独立速查手册及推荐源码阅读顺序
 
 ---
@@ -91,8 +91,8 @@ flowchart TB
 make build
 
 # 2. 启动应用（支持双击关联文件、拖放文件或命令行传参）
-./myoffice
-./myoffice README.md
+./silkpane
+./silkpane README.md
 
 # 3. 运行全套引擎测试 + 严格模式无头 UI 集成测试与基准
 make test

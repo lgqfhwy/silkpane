@@ -1,6 +1,6 @@
 // Package export provides fast pure-Go vector PDF export using github.com/signintech/gopdf,
 // automatically discovering host OS TrueType fonts (including CJK) so zero font weight
-// is bundled into the MyOffice binary.
+// is bundled into the Silkpane binary.
 package export
 
 import (
@@ -48,12 +48,12 @@ type SlideItem struct {
 
 // ExportDocumentPDF renders structured text/table blocks into an A4 vector PDF.
 func ExportDocumentPDF(outPath string, title string, blocks []Block) error {
-	return exportBlocks(outPath, slices.Values(blocks), 6)
+	return exportBlocks(outPath, title, slices.Values(blocks), 6)
 }
 
 // ExportCodePDF lays out source lines in order, including blank lines and indentation.
 func ExportCodePDF(outPath string, count int, line func(int) string) error {
-	return exportBlocks(outPath, func(yield func(Block) bool) {
+	return exportBlocks(outPath, "", func(yield func(Block) bool) {
 		for i := range count {
 			if !yield(Block{Text: strings.ReplaceAll(line(i), "\t", "    "), Code: true}) {
 				return
@@ -62,9 +62,15 @@ func ExportCodePDF(outPath string, count int, line func(int) string) error {
 	}, 0)
 }
 
-func exportBlocks(outPath string, blocks iter.Seq[Block], paragraphGap float64) error {
+func newPDF(pageSize gopdf.Rect, title string) *gopdf.GoPdf {
 	pdf := &gopdf.GoPdf{}
-	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4})
+	pdf.Start(gopdf.Config{PageSize: pageSize})
+	pdf.SetInfo(gopdf.PdfInfo{Title: title, Creator: "Silkpane", Producer: "Silkpane"})
+	return pdf
+}
+
+func exportBlocks(outPath, title string, blocks iter.Seq[Block], paragraphGap float64) error {
+	pdf := newPDF(*gopdf.PageSizeA4, title)
 	fontName, err := loadSystemFont(pdf)
 	if err != nil {
 		return err
@@ -225,8 +231,7 @@ func drawPDFTable(pdf *gopdf.GoPdf, fontName string, rows [][]string, x, y, maxW
 
 // ExportSlidesPDF renders 16:9 widescreen slides into a landscape vector PDF.
 func ExportSlidesPDF(outPath string, slides []SlidePage) error {
-	pdf := &gopdf.GoPdf{}
-	pdf.Start(gopdf.Config{PageSize: gopdf.Rect{W: 960, H: 540}})
+	pdf := newPDF(gopdf.Rect{W: 960, H: 540}, "")
 	fontName, err := loadSystemFont(pdf)
 	if err != nil {
 		return err

@@ -1,10 +1,10 @@
-// Package theme defines MyOffice's four Typora-inspired minimalist themes:
+// Package theme defines Silkpane's four Typora-inspired minimalist themes:
 // Paper (default), Newsprint, Minimal, and Night.
 package theme
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/lgqfhwy/my_office/internal/core/highlight"
+	"github.com/lgqfhwy/silkpane/internal/core/highlight"
 )
 
 // Preset identifies a minimalist visual theme.

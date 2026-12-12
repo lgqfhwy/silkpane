@@ -18,7 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 
-	"github.com/lgqfhwy/my_office/internal/core/ooxml"
+	"github.com/lgqfhwy/silkpane/internal/core/ooxml"
 )
 
 func imageFixture(t *testing.T, ext string) *richtext.Attachment {

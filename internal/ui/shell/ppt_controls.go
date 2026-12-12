@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/lgqfhwy/my_office/internal/engine/ppt"
-	"github.com/lgqfhwy/my_office/internal/theme"
+	"github.com/lgqfhwy/silkpane/internal/engine/ppt"
+	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
 func (d *TabDoc) selectSlide(i int) {

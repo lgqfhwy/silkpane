@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/lgqfhwy/my_office/internal/core/ooxml"
+	"github.com/lgqfhwy/silkpane/internal/core/ooxml"
 )
 
 const presentation = "ppt/presentation.xml"

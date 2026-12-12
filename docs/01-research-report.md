@@ -58,7 +58,7 @@ MyGo 原生支持两种窗口渲染模式，且允许在同一应用内混合使
 
 调研绝不能只看优点，必须直面 `egoist/mygo` 当前阶段的短板并提前设计规避方案：
 
-| 潜在局限 / 风险点 | 具体表现 | 对 MyOffice 的影响与应对方向 |
+| 潜在局限 / 风险点 | 具体表现 | 对 Silkpane 的影响与应对方向 |
 | :--- | :--- | :--- |
 | **1. 版本成熟度 (`v1.0.0-beta`)** | 处于 1.0 Beta 冲刺期，部分 `ui` API 仍可能有破坏性变更 | 必须抽象内部 `internal/uiadapter` 适配层，将核心文档引擎与 MyGo UI API 彻底解耦 |
 | **2. 连续动画/重绘开销** | 社区 Issue 记录了连续重绘动画（如光标闪烁、渐变动画）可能触发全窗重绘或切片分配尖峰 | 编辑器主画布严格采用 **脏矩形/按需失效（Dirty Invalidation）**，文本光标与选区采用轻量局部覆盖层，避免每帧触发全树 Layout |
@@ -91,7 +91,7 @@ MyGo 原生支持两种窗口渲染模式，且允许在同一应用内混合使
 
 ## 三、纯 Go Office 生态库全景调研与许可审查
 
-> 完整的开源组件仓库链接、协议对照与源码阅读顺序已汇总至 [04-opensource-components.md](file:///Users/lgqfhwy/Documents/my_projects/my_office/docs/04-opensource-components.md)。
+> 完整的开源组件仓库链接、协议对照与源码阅读顺序已汇总至 [04-opensource-components.md](04-opensource-components.md)。
 
 为了保证 `CGO_ENABLED=0` 的纯 Go 纯净度与清晰的商业/开源许可（**严格规避 AGPL/商业强绑定库如 [`unidoc/unioffice`](https://github.com/unidoc/unioffice)、[`unidoc/unipdf`](https://github.com/unidoc/unipdf)、[`baliance/gooxml`](https://github.com/baliance/gooxml) 传染风险**），对开源生态逐一筛选如下：
 

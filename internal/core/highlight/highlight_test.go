@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/lgqfhwy/my_office/internal/core/highlight"
+	"github.com/lgqfhwy/silkpane/internal/core/highlight"
 )
 
 func TestDetectEditorRegistry(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 
 	"golang.org/x/net/html"
 
-	"github.com/lgqfhwy/my_office/internal/core/export"
+	"github.com/lgqfhwy/silkpane/internal/core/export"
 )
 
 // HTMLBlock is a clean native layout block parsed from HTML5 without any browser engine.

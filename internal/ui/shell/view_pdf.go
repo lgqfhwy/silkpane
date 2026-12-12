@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/lgqfhwy/my_office/internal/theme"
+	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
 // renderPDFView renders multi-page PDFs at 120fps using the 0-MB OS-native backend

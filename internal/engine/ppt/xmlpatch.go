@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"strings"
 
-	"github.com/lgqfhwy/my_office/internal/core/ooxml"
+	"github.com/lgqfhwy/silkpane/internal/core/ooxml"
 )
 
 // XML edits operate on token boundaries in the source. This keeps namespace prefixes,

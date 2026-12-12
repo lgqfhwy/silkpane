@@ -11,13 +11,13 @@ import (
 	"github.com/egoist/mygo/ui/command"
 	"github.com/egoist/mygo/ui/editor"
 
-	"github.com/lgqfhwy/my_office/internal/engine/excel"
-	"github.com/lgqfhwy/my_office/internal/engine/ppt"
-	"github.com/lgqfhwy/my_office/internal/engine/word"
-	"github.com/lgqfhwy/my_office/internal/theme"
+	"github.com/lgqfhwy/silkpane/internal/engine/excel"
+	"github.com/lgqfhwy/silkpane/internal/engine/ppt"
+	"github.com/lgqfhwy/silkpane/internal/engine/word"
+	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
-// App owns the entire MyOffice Typora-minimal desktop workspace.
+// App owns the entire Silkpane Typora-minimal desktop workspace.
 type App struct {
 	uiTheme            *ui.Theme
 	themePreset        theme.Preset
@@ -49,7 +49,7 @@ type App struct {
 	statusNote         string
 }
 
-// NewApp constructs the MyOffice application state.
+// NewApp constructs the Silkpane application state.
 func NewApp() *App {
 	return &App{
 		preset:       theme.Paper,
@@ -573,7 +573,7 @@ func (a *App) renderTitleBar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH
 			bar.Padding(0, max(inset, right+group.Bounds().W))
 		}
 		if doc == nil {
-			ui.Text(c, "MyOffice").FontSize(12.5).FontWeight(500).TextColor(pal.Text)
+			ui.Text(c, "Silkpane").FontSize(12.5).FontWeight(500).TextColor(pal.Text)
 			return
 		}
 		ink := pal.Text
@@ -777,7 +777,7 @@ func (a *App) renderStatusBar(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 func (a *App) renderWelcomeLauncher(c *ui.Context, pal theme.Palette) {
 	ui.Column(c).Grow(1).FillWidth().Center().Padding(32).Gap(22).Background(pal.PaperBg).Children(func() {
 		ui.Column(c).Center().Gap(6).Children(func() {
-			ui.Text(c, "MyOffice").FontSize(34).Bold().TextColor(pal.Text)
+			ui.Text(c, "Silkpane").FontSize(34).Bold().TextColor(pal.Text)
 			ui.Text(c, "Documents, spreadsheets, slides, and source code").
 				FontSize(14).TextColor(pal.TextMuted)
 		})

@@ -14,7 +14,7 @@ import (
 	"golang.org/x/text/encoding/unicode"
 	"golang.org/x/text/transform"
 
-	"github.com/lgqfhwy/my_office/internal/platform/osutil"
+	"github.com/lgqfhwy/silkpane/internal/platform/osutil"
 )
 
 // LargeFileThreshold defines when text and code switch to zero-copy mmap + SWAR virtual mode.

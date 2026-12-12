@@ -9,8 +9,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/lgqfhwy/my_office/internal/core/export"
-	"github.com/lgqfhwy/my_office/internal/core/ooxml"
+	"github.com/lgqfhwy/silkpane/internal/core/export"
+	"github.com/lgqfhwy/silkpane/internal/core/ooxml"
 )
 
 const (
@@ -481,7 +481,7 @@ func NewSampleDeck() *Deck {
 		BgRGB: [3]uint8{250, 250, 252},
 		Shapes: []*Shape{
 			{ID: d.allocID(), Kind: ShapeRoundRect, X: 72, Y: 96, W: 148, H: 36, HasFill: true, FillRGB: [3]uint8{235, 243, 255}, Text: "PURE GO · GPU", FontSize: 13, Bold: true, TextRGB: [3]uint8{37, 99, 235}},
-			{ID: d.allocID(), Kind: ShapeText, X: 72, Y: 156, W: 800, H: 110, Text: "MyOffice Presentation", FontSize: 48, Bold: true, TextRGB: [3]uint8{17, 24, 39}},
+			{ID: d.allocID(), Kind: ShapeText, X: 72, Y: 156, W: 800, H: 110, Text: "Silkpane Presentation", FontSize: 48, Bold: true, TextRGB: [3]uint8{17, 24, 39}},
 			{ID: d.allocID(), Kind: ShapeText, X: 72, Y: 274, W: 720, H: 80, Text: "Fastest, cleanest, single-binary cross-platform office suite powered by egoist/mygo.", FontSize: 21, TextRGB: [3]uint8{100, 116, 139}},
 			{ID: d.allocID(), Kind: ShapeLine, X: 72, Y: 400, W: 220, H: 3, HasStroke: true, StrokeRGB: [3]uint8{37, 99, 235}},
 		},
@@ -537,9 +537,9 @@ const defaultSlideLayoutXML = `<?xml version="1.0" encoding="UTF-8" standalone="
 </p:sldLayout>`
 
 const defaultThemeXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="MyOffice Theme">
+<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Silkpane Theme">
   <a:themeElements>
-    <a:clrScheme name="MyOffice">
+    <a:clrScheme name="Silkpane">
       <a:dk1><a:srgbClr val="111827"/></a:dk1>
       <a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
       <a:dk2><a:srgbClr val="1E293B"/></a:dk2>
@@ -553,11 +553,11 @@ const defaultThemeXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
       <a:hlink><a:srgbClr val="2563EB"/></a:hlink>
       <a:folHlink><a:srgbClr val="7C3AED"/></a:folHlink>
     </a:clrScheme>
-    <a:fontScheme name="MyOffice">
+    <a:fontScheme name="Silkpane">
       <a:majorFont><a:latin typeface="Helvetica Neue"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>
       <a:minorFont><a:latin typeface="Helvetica Neue"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>
     </a:fontScheme>
-    <a:fmtScheme name="MyOffice">
+    <a:fmtScheme name="Silkpane">
       <a:fillStyleLst>
         <a:solidFill><a:schemeClr val="phClr"/></a:solidFill>
         <a:solidFill><a:schemeClr val="phClr"/></a:solidFill>

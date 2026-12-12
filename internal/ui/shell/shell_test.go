@@ -18,12 +18,12 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 
-	"github.com/lgqfhwy/my_office/internal/core/export"
-	"github.com/lgqfhwy/my_office/internal/engine/excel"
-	"github.com/lgqfhwy/my_office/internal/engine/textdoc"
-	"github.com/lgqfhwy/my_office/internal/engine/word"
-	"github.com/lgqfhwy/my_office/internal/theme"
-	"github.com/lgqfhwy/my_office/internal/ui/shell"
+	"github.com/lgqfhwy/silkpane/internal/core/export"
+	"github.com/lgqfhwy/silkpane/internal/engine/excel"
+	"github.com/lgqfhwy/silkpane/internal/engine/textdoc"
+	"github.com/lgqfhwy/silkpane/internal/engine/word"
+	"github.com/lgqfhwy/silkpane/internal/theme"
+	"github.com/lgqfhwy/silkpane/internal/ui/shell"
 )
 
 func TestFullUIAllViewsAndThemes(t *testing.T) {
@@ -43,8 +43,8 @@ func TestFullUIAllViewsAndThemes(t *testing.T) {
 			app := shell.NewApp()
 			app.SetThemePreset(preset)
 			tt := ui.NewTester(app.View, 1180, 780)
-			if _, ok := tt.Find("MyOffice"); !ok {
-				t.Fatal("welcome screen did not render MyOffice title")
+			if _, ok := tt.Find("Silkpane"); !ok {
+				t.Fatal("welcome screen did not render Silkpane title")
 			}
 			checkSidebar := func() {
 				tt.Frame()
@@ -185,7 +185,7 @@ func BenchmarkMarkdownUIFrame(b *testing.B) {
 	}
 }
 
-// TestGenerateVisualAudit dumps pixel-exact screenshots of every MyOffice view
+// TestGenerateVisualAudit dumps pixel-exact screenshots of every Silkpane view
 // plus saved .docx/.xlsx/.pptx/.pdf/.md/.json/.html/.txt files when AUDIT_DIR is set.
 func TestGenerateVisualAudit(t *testing.T) {
 	outDir := os.Getenv("AUDIT_DIR")
@@ -243,8 +243,8 @@ func TestGenerateVisualAudit(t *testing.T) {
 
 	// 5. PDF (export Word to PDF and open in native CoreGraphics PDF viewer!)
 	pdfPath := filepath.Join(fileDir, "sample.pdf")
-	if err := export.ExportDocumentPDF(pdfPath, "MyOffice Audit PDF", []export.Block{
-		{Heading: 1, Text: "MyOffice Cross-Platform Office Suite", Bold: true},
+	if err := export.ExportDocumentPDF(pdfPath, "Silkpane Audit PDF", []export.Block{
+		{Heading: 1, Text: "Silkpane Cross-Platform Office Suite", Bold: true},
 		{Text: "This vector PDF was exported in pure Go and rendered via macOS CoreGraphics with zero bundled fonts."},
 		{Table: [][]string{{"Format", "Engine", "Status"}, {"Word", "Pure Go OOXML", "Ready"}, {"Excel", "Sparse Tile + DAG", "Ready"}, {"PPT", "16:9 Vector Stage", "Ready"}}},
 	}); err != nil {

@@ -1,12 +1,12 @@
 # 产品哲学与系统架构设计方案
 
-> **术语约定**：本文档中所有“XX 模块 / XX 引擎”均为 MyOffice 内部自研子系统名称；外部引用的开源库均会显式标注其仓库名与开源链接（详见文末第六章《开源组件清单与架构映射总表》）。
+> **术语约定**：本文档中所有“XX 模块 / XX 引擎”均为 Silkpane 内部自研子系统名称；外部引用的开源库均会显式标注其仓库名与开源链接（详见文末第六章《开源组件清单与架构映射总表》）。
 
 ---
 
 ## 一、界面美学与交互哲学：对标 Typora 的极致简洁
 
-传统办公软件（MS Office / WPS / LibreOffice）令人窒息的根源，是把数百个低频按钮永久焊死在屏幕顶部的多层 Ribbon 里。MyOffice 的 UI/UX 以 **Typora 的“无干扰纯粹纸面”** 为精神标杆，并将其优雅地延展到 Word、Excel、PPT、Markdown、PDF 查看、TXT、JSON、HTML 全格式之中：
+传统办公软件（MS Office / WPS / LibreOffice）令人窒息的根源，是把数百个低频按钮永久焊死在屏幕顶部的多层 Ribbon 里。Silkpane 的 UI/UX 以 **Typora 的“无干扰纯粹纸面”** 为精神标杆，并将其优雅地延展到 Word、Excel、PPT、Markdown、PDF 查看、TXT、JSON、HTML 全格式之中：
 
 ### 1.1 五大极简视觉与交互准则
 
@@ -202,7 +202,7 @@ flowchart LR
 - 引入 `PDFium`（WASM/CGO）会使主包瞬间暴涨 **15–30 MB**，直接击穿 `< 15 MB` 体积红线；
 - 引入 `MuPDF`（`gen2brain/go-fitz`）存在 **AGPL-3.0 强传染风险**且包体庞大。
 
-**MyOffice 终极方案 —— 与 `egoist/mygo` 一脉相承的“零 CGO、0 MB 增量系统原生 PDF 后端”**：
+**Silkpane 终极方案 —— 与 `egoist/mygo` 一脉相承的“零 CGO、0 MB 增量系统原生 PDF 后端”**：
 
 | 目标平台 | 底层调用方式（`CGO_ENABLED=0`） | 系统内置原生引擎 | 主包体积增量 |
 | :--- | :--- | :--- | :---: |
@@ -224,7 +224,7 @@ flowchart LR
 
 ## 五、精简后的核心开源依赖总表（已淘汰全部低星风险库）
 
-> 经尽职调查，已淘汰所有低星/归档社区库，仅保留 **工业级高星或 Go 官方库** 进入核心依赖；完整尽调星标数据与淘汰原因见 [04-opensource-components.md](file:///Users/lgqfhwy/Documents/my_projects/my_office/docs/04-opensource-components.md)。
+> 经尽职调查，已淘汰所有低星/归档社区库，仅保留 **工业级高星或 Go 官方库** 进入核心依赖；完整尽调星标数据与淘汰原因见 [04-opensource-components.md](04-opensource-components.md)。
 
 | 所属架构层 | 组件名称 | 开源链接 | 真实星标 / 背景 | 协议 | 包体影响 | 采用策略 |
 | :--- | :--- | :--- | :--- | :---: | :---: | :--- |

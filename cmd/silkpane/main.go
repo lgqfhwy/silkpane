@@ -7,11 +7,14 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/lgqfhwy/my_office/internal/theme"
-	"github.com/lgqfhwy/my_office/internal/ui/shell"
+	"github.com/lgqfhwy/silkpane/internal/theme"
+	"github.com/lgqfhwy/silkpane/internal/ui/shell"
 )
 
+const appName = "Silkpane"
+
 func main() {
+	mygo.App.SetName(appName)
 	app := shell.NewApp()
 
 	// Double-clicking associated files in Finder / OS opens them directly.
@@ -21,7 +24,7 @@ func main() {
 
 	mygo.App.WhenReady(func() {
 		app.Win = mygo.NewWindow(mygo.WindowOptions{
-			Title:         "MyOffice",
+			Title:         appName,
 			Width:         1180,
 			Height:        780,
 			MinWidth:      720,
@@ -38,7 +41,7 @@ func main() {
 		// Clean native OS Menu Bar
 		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 			{
-				Label: "MyOffice",
+				Label: appName,
 				Submenu: []*mygo.MenuItem{
 					{Role: mygo.RoleAbout},
 					sep(),

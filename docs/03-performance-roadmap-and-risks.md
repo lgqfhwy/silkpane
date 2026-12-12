@@ -35,7 +35,7 @@ Go 原生二进制天然紧凑，但如果随意 `go get` 引入重型库，体�
 4. **编译与链接极限优化**
    - 正式构建统一使用：
      ```bash
-     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o myoffice ./cmd/myoffice
+     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o silkpane ./cmd/silkpane
      ```
    - 避免使用 `reflect` / `text/template` / `html/template` 在非必要热路径阻断 Go 链接器的死代码消除（Dead Code Elimination, DCE）。
 5. **关于 UPX 壳压缩的客观取舍**
@@ -72,9 +72,9 @@ Go 原生二进制天然紧凑，但如果随意 `go get` 引入重型库，体�
 ## 二、推荐工程目录结构
 
 ```text
-my_office/
+silkpane/
 ├── cmd/
-│   └── myoffice/                 # 应用主入口（极速冷启、文件关联与命令行参数路由）
+│   └── silkpane/                 # 应用主入口（极速冷启、文件关联与命令行参数路由）
 ├── internal/
 │   ├── app/                      # 应用生命周期、多标签/单窗自适应壳层、Cmd+K 命令注册表
 │   ├── theme/                    # Typora 风格极简主题系统（Paper / Newsprint / Minimal / Night）
@@ -144,7 +144,7 @@ my_office/
   - 极简批注浮卡、修订审阅、Markdown / HTML ⇄ DOCX 高质量互转。
 
 ### Phase 4：PowerPoint (`.pptx`) 模块与全套融合（第 28–36 周）
-- **目标**：完成 7 大格式全覆盖闭环，发布 **MyOffice v1.0**。
+- **目标**：完成 7 大格式全覆盖闭环，发布 **Silkpane v1.0**。
 - **交付物**：
   - `.pptx` 母版/版式/幻灯片保真读写与矢量场景图。
   - 类 Figma 极简无限画布（缩放、自研 2D 仿射旋转、编组、智能对齐吸附线、GPU 缩略图栏）。

@@ -14,7 +14,7 @@ import (
 	"os"
 	"sort"
 
-	"github.com/lgqfhwy/my_office/internal/platform/osutil"
+	"github.com/lgqfhwy/silkpane/internal/platform/osutil"
 )
 
 // Package represents an open OOXML OPC container with copy-on-write part overlays.
