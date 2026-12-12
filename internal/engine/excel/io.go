@@ -13,10 +13,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/lgqfhwy/my_office/internal/core/export"
-	"github.com/lgqfhwy/my_office/internal/core/ooxml"
-	"github.com/lgqfhwy/my_office/internal/engine/textdoc"
-	"github.com/lgqfhwy/my_office/internal/platform/osutil"
+	"github.com/lgqfhwy/silkpane/internal/core/export"
+	"github.com/lgqfhwy/silkpane/internal/core/ooxml"
+	"github.com/lgqfhwy/silkpane/internal/engine/textdoc"
+	"github.com/lgqfhwy/silkpane/internal/platform/osutil"
 )
 
 // OpenXLSX streams an .xlsx workbook directly via our lossless internal/core/ooxml OPC
@@ -717,7 +717,7 @@ func NewSampleWorkbook() *Workbook {
 	}
 	wb.Sheets[0].SetColWidth(6, 132)
 	data := [][]string{
-		{"MyOffice Desktop", "128000", "164000", "215000", "298000", "=SUM(B2:E2)", "=IF(F2>750000,\"Beat\",\"Track\")"},
+		{"Silkpane Desktop", "128000", "164000", "215000", "298000", "=SUM(B2:E2)", "=IF(F2>750000,\"Beat\",\"Track\")"},
 		{"Enterprise Pack", "95000", "112000", "148000", "192000", "=SUM(B3:E3)", "=IF(F3>500000,\"Beat\",\"Track\")"},
 		{"Cloud Sync Addon", "42000", "58000", "76000", "104000", "=SUM(B4:E4)", "=IF(F4>250000,\"Beat\",\"Track\")"},
 		{"Developer SDK", "31000", "44000", "59000", "82000", "=SUM(B5:E5)", "=IF(F5>200000,\"Beat\",\"Track\")"},

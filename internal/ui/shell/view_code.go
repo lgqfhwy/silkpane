@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
-	"github.com/lgqfhwy/my_office/internal/theme"
+	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
 func (d *TabDoc) configureCode(lang *editor.Language, readOnly bool) {

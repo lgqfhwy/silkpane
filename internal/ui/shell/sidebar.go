@@ -8,8 +8,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	mdeng "github.com/lgqfhwy/my_office/internal/engine/markdown"
-	"github.com/lgqfhwy/my_office/internal/theme"
+	mdeng "github.com/lgqfhwy/silkpane/internal/engine/markdown"
+	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
 const fileRowHeight = 32

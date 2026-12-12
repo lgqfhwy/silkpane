@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui/richtext"
 
-	"github.com/lgqfhwy/my_office/internal/core/ooxml"
+	"github.com/lgqfhwy/silkpane/internal/core/ooxml"
 )
 
 const relPart = "word/_rels/document.xml.rels"
@@ -115,7 +115,7 @@ func openParts(pkg *ooxml.Package) (*parts, error) {
 			continue
 		}
 		abs := p.abstracts[n.child("abstractNumId").attr("val")]
-		if abs.child("name").attr("val") == "MyOffice" {
+		if abs.child("name").attr("val") == "Silkpane" {
 			id := n.attr("numId")
 			p.listIDs[p.marker(id, "0")] = id
 		}
@@ -223,7 +223,7 @@ func (p *parts) listID(s richtext.ParagraphStyle) string {
 	p.nextAbstract++
 	p.listIDs[key] = id
 	var b strings.Builder
-	fmt.Fprintf(&b, `<w:abstractNum xmlns:w="%s" w:abstractNumId="%s"><w:multiLevelType w:val="multilevel"/><w:name w:val="MyOffice"/>`, wNS, abstract)
+	fmt.Fprintf(&b, `<w:abstractNum xmlns:w="%s" w:abstractNumId="%s"><w:multiLevelType w:val="multilevel"/><w:name w:val="Silkpane"/>`, wNS, abstract)
 	for i := range 9 {
 		format, label := "bullet", "•"
 		switch s.List {

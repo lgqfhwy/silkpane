@@ -13,15 +13,15 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 
-	"github.com/lgqfhwy/my_office/internal/core/export"
-	"github.com/lgqfhwy/my_office/internal/engine/excel"
-	mdeng "github.com/lgqfhwy/my_office/internal/engine/markdown"
-	"github.com/lgqfhwy/my_office/internal/engine/pdfview"
-	"github.com/lgqfhwy/my_office/internal/engine/ppt"
-	"github.com/lgqfhwy/my_office/internal/engine/textdoc"
-	"github.com/lgqfhwy/my_office/internal/engine/word"
-	"github.com/lgqfhwy/my_office/internal/platform/osutil"
-	"github.com/lgqfhwy/my_office/internal/theme"
+	"github.com/lgqfhwy/silkpane/internal/core/export"
+	"github.com/lgqfhwy/silkpane/internal/engine/excel"
+	mdeng "github.com/lgqfhwy/silkpane/internal/engine/markdown"
+	"github.com/lgqfhwy/silkpane/internal/engine/pdfview"
+	"github.com/lgqfhwy/silkpane/internal/engine/ppt"
+	"github.com/lgqfhwy/silkpane/internal/engine/textdoc"
+	"github.com/lgqfhwy/silkpane/internal/engine/word"
+	"github.com/lgqfhwy/silkpane/internal/platform/osutil"
+	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
 // DocKind enumerates the natively supported document types.
@@ -443,7 +443,7 @@ func NewSampleTab(id int, kind DocKind) *TabDoc {
 		doc.configureCode(doc.Editor.Buffer.Language(), false)
 	case KindTXT:
 		doc.Title = "Notes.txt"
-		doc.Editor = newTextEditor("Notes.txt", "MyOffice Plain Text — Zero distractions, instant open for GB-scale logs.\n\nPress ⌘K to open the Command Palette, or ⌘⇧L to toggle the sidebar.\n")
+		doc.Editor = newTextEditor("Notes.txt", "Silkpane Plain Text — Zero distractions, instant open for GB-scale logs.\n\nPress ⌘K to open the Command Palette, or ⌘⇧L to toggle the sidebar.\n")
 	case KindJSON:
 		doc.Title = "config.json"
 		doc.Editor = newTextEditor("config.json", sampleJSON)
@@ -595,7 +595,7 @@ func (d *TabDoc) ExportPDF(outPath string) error {
 	}
 }
 
-const sampleMarkdown = `# MyOffice
+const sampleMarkdown = `# Silkpane
 
 > The fastest, cleanest, zero-bloat cross-platform office suite — built in pure Go on **egoist/mygo**.
 
@@ -612,7 +612,7 @@ Write naturally without toolbars getting in your way. Move your cursor off any l
 
 | Engine | Cold Start | Idle CPU | Binary Size |
 | --- | --- | --- | --- |
-| MyOffice (MyGo Native) | < 80 ms | 0.0% | < 15 MB |
+| Silkpane (MyGo Native) | < 80 ms | 0.0% | < 15 MB |
 | Electron Office Suites | 3.0–5.0 s | 2–8% | 300+ MB |
 | Legacy C++ Suites | 1.5–4.0 s | 1–5% | 1+ GB |
 
@@ -653,10 +653,10 @@ const sampleJSON = `[
 
 const sampleHTML = `<!doctype html>
 <html>
-<head><meta charset="utf-8"><title>MyOffice Zero-Browser HTML Preview</title></head>
+<head><meta charset="utf-8"><title>Silkpane Zero-Browser HTML Preview</title></head>
 <body>
   <h1>Zero-Browser HTML5 Rendering</h1>
-  <p>MyOffice renders HTML documents natively on the GPU using Go's official <b>golang.org/x/net/html</b> parser — zero Chromium, zero WebView RAM tax, zero script execution risk.</p>
+  <p>Silkpane renders HTML documents natively on the GPU using Go's official <b>golang.org/x/net/html</b> parser — zero Chromium, zero WebView RAM tax, zero script execution risk.</p>
   <blockquote>Press ⌘K to convert this HTML document into clean Markdown or export directly to a vector PDF.</blockquote>
   <h2>Key Advantages</h2>
   <ul>
@@ -665,7 +665,7 @@ const sampleHTML = `<!doctype html>
     <li>Switch between Native Preview, Raw Source, and Split mode anytime</li>
   </ul>
   <table>
-    <tr><th>Feature</th><th>MyOffice HTML</th><th>Browser Engine</th></tr>
+    <tr><th>Feature</th><th>Silkpane HTML</th><th>Browser Engine</th></tr>
     <tr><td>Binary Overhead</td><td>~200 KB</td><td>120+ MB</td></tr>
     <tr><td>Idle Memory</td><td>~20 MB</td><td>300+ MB</td></tr>
   </table>

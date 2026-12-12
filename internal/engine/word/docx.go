@@ -14,8 +14,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 
-	"github.com/lgqfhwy/my_office/internal/core/export"
-	"github.com/lgqfhwy/my_office/internal/core/ooxml"
+	"github.com/lgqfhwy/silkpane/internal/core/export"
+	"github.com/lgqfhwy/silkpane/internal/core/ooxml"
 )
 
 // Document holds an open .docx document with its lossless round-trip OPC package.
@@ -113,7 +113,7 @@ func FromMarkdown(mdSrc string) *Document {
 
 // NewSampleDocument creates an elegant sample Word document ready for editing & round-trip saving.
 func NewSampleDocument() *Document {
-	return FromMarkdown("# MyOffice project brief\n\nUse this page to outline the project and record decisions.\n\n## Next steps\n\n- Define the first milestone.\n- Share the draft for review.")
+	return FromMarkdown("# Silkpane project brief\n\nUse this page to outline the project and record decisions.\n\n## Next steps\n\n- Define the first milestone.\n- Share the draft for review.")
 }
 
 func parseHexColor(hex string) (ui.Color, bool) {

@@ -1,4 +1,4 @@
-module github.com/lgqfhwy/my_office
+module github.com/lgqfhwy/silkpane
 
 go 1.27.3
 

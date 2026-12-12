@@ -8,16 +8,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/lgqfhwy/my_office/internal/core/export"
-	"github.com/lgqfhwy/my_office/internal/core/highlight"
-	"github.com/lgqfhwy/my_office/internal/core/ooxml"
-	"github.com/lgqfhwy/my_office/internal/engine/excel"
-	"github.com/lgqfhwy/my_office/internal/engine/markdown"
-	"github.com/lgqfhwy/my_office/internal/engine/pdfview"
-	"github.com/lgqfhwy/my_office/internal/engine/ppt"
-	"github.com/lgqfhwy/my_office/internal/engine/textdoc"
-	"github.com/lgqfhwy/my_office/internal/engine/word"
-	"github.com/lgqfhwy/my_office/internal/platform/osutil"
+	"github.com/lgqfhwy/silkpane/internal/core/export"
+	"github.com/lgqfhwy/silkpane/internal/core/highlight"
+	"github.com/lgqfhwy/silkpane/internal/core/ooxml"
+	"github.com/lgqfhwy/silkpane/internal/engine/excel"
+	"github.com/lgqfhwy/silkpane/internal/engine/markdown"
+	"github.com/lgqfhwy/silkpane/internal/engine/pdfview"
+	"github.com/lgqfhwy/silkpane/internal/engine/ppt"
+	"github.com/lgqfhwy/silkpane/internal/engine/textdoc"
+	"github.com/lgqfhwy/silkpane/internal/engine/word"
+	"github.com/lgqfhwy/silkpane/internal/platform/osutil"
 )
 
 func TestSWARLineIndex(t *testing.T) {
@@ -71,7 +71,7 @@ func TestOOXMLLosslessRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenDOCX: %v", err)
 	}
-	if !strings.Contains(reopened.Text.PlainText(), "MyOffice") {
+	if !strings.Contains(reopened.Text.PlainText(), "Silkpane") {
 		t.Fatalf("expected sample text after reopen, got %q", reopened.Text.PlainText())
 	}
 	path2 := filepath.Join(tmp, "resaved.docx")
@@ -186,7 +186,7 @@ func TestPDFExportAndNativeView(t *testing.T) {
 	tmp := t.TempDir()
 	pdfPath := filepath.Join(tmp, "out.pdf")
 	err := export.ExportDocumentPDF(pdfPath, "Test PDF", []export.Block{
-		{Heading: 1, Text: "MyOffice Vector PDF Export", Bold: true},
+		{Heading: 1, Text: "Silkpane Vector PDF Export", Bold: true},
 		{Text: "Rendered cleanly with zero bundled fonts and opened via OS-native PDF engine."},
 		{Table: [][]string{{"Engine", "Size"}, {"CoreGraphics", "0 MB"}}},
 	})
@@ -327,7 +327,7 @@ func TestPPTXRichDrawingML(t *testing.T) {
 }
 
 func BenchmarkSWARIndex10MB(b *testing.B) {
-	chunk := bytes.Repeat([]byte("2026-12-09 21:30:00 INFO myoffice fast swar line scanner test payload\n"), 150_000)
+	chunk := bytes.Repeat([]byte("2026-12-09 21:30:00 INFO silkpane fast swar line scanner test payload\n"), 150_000)
 	b.SetBytes(int64(len(chunk)))
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {

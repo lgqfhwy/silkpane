@@ -13,7 +13,7 @@ import (
 	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
 
-	"github.com/lgqfhwy/my_office/internal/core/export"
+	"github.com/lgqfhwy/silkpane/internal/core/export"
 )
 
 var mdParser = goldmark.New(

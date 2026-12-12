@@ -14,8 +14,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
-	"github.com/lgqfhwy/my_office/internal/engine/textdoc"
-	"github.com/lgqfhwy/my_office/internal/theme"
+	"github.com/lgqfhwy/silkpane/internal/engine/textdoc"
+	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
 func workspaceFixture(t *testing.T, dir, name, content string) string {

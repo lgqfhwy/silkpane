@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui/richtext"
 
-	"github.com/lgqfhwy/my_office/internal/engine/word"
+	"github.com/lgqfhwy/silkpane/internal/engine/word"
 )
 
 func blankRow(kind richtext.TableRow, columns string) richtext.Paragraph {

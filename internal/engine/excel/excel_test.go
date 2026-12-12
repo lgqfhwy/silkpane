@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/lgqfhwy/my_office/internal/core/ooxml"
+	"github.com/lgqfhwy/silkpane/internal/core/ooxml"
 )
 
 func TestStylesAndPointerFreeTiles(t *testing.T) {
@@ -302,7 +302,7 @@ func TestSpreadsheetMLRoundTrip(t *testing.T) {
 			t.Error(section.Name.Local, count, len(records))
 		}
 	}
-	if schema := os.Getenv("MYOFFICE_SML_XSD"); schema != "" {
+	if schema := os.Getenv("SILKPANE_SML_XSD"); schema != "" {
 		for _, name := range []string{"xl/workbook.xml", "xl/styles.xml", "xl/sharedStrings.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml"} {
 			data, _ := p.ReadPart(name)
 			cmd := exec.Command("xmllint", "--nonet", "--noout", "--schema", schema, "-")

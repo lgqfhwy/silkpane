@@ -423,7 +423,7 @@ func TestGroupedShapePreservesUnmodelledXML(t *testing.T) {
 	part := d.Slides[0].Part
 	group := `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="70" name="Group"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="1270000" y="254000"/><a:ext cx="2540000" cy="2540000"/><a:chOff x="0" y="0"/><a:chExt cx="1270000" cy="1270000"/></a:xfrm></p:grpSpPr>`
 	effects := `<a:effectLst><a:glow rad="12700"><a:srgbClr val="112233"/></a:glow></a:effectLst>`
-	unknown := `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="72" name="Unsupported"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="120" cy="120"/></p:xfrm><a:graphic><a:graphicData uri="urn:myoffice-test"><v:data xmlns:v="urn:myoffice-test">opaque</v:data></a:graphicData></a:graphic></p:graphicFrame>`
+	unknown := `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="72" name="Unsupported"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="120" cy="120"/></p:xfrm><a:graphic><a:graphicData uri="urn:silkpane-test"><v:data xmlns:v="urn:silkpane-test">opaque</v:data></a:graphicData></a:graphic></p:graphicFrame>`
 	shape := `<p:sp><p:nvSpPr><p:cNvPr id="71" name="Glow"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="127000" y="127000"/><a:ext cx="635000" cy="254000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="112233"/></a:solidFill>` + effects + `</p:spPr></p:sp>`
 	raw, _ := d.Pkg.ReadPart(part)
 	d.Pkg.SetPart(part, bytes.Replace(raw, []byte("</p:spTree>"), []byte(group+shape+"</p:grpSp>"+unknown+"</p:spTree>"), 1))

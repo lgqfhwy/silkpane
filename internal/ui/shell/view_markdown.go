@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	uimarkdown "github.com/egoist/mygo/ui/markdown"
 
-	"github.com/lgqfhwy/my_office/internal/theme"
+	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
 var (

@@ -14,7 +14,7 @@ func WriteFileAtomic(target string, data []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".myoffice-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".silkpane-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -55,7 +55,7 @@ func WALPath(docPath string) (string, error) {
 		return "", err
 	}
 	sum := sha256.Sum256([]byte(docPath))
-	dir := filepath.Join(base, "MyOffice", "wal")
+	dir := filepath.Join(base, "Silkpane", "wal")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
