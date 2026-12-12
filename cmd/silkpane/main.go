@@ -54,10 +54,10 @@ func main() {
 			{
 				Label: "File",
 				Submenu: []*mygo.MenuItem{
-					{Label: "New Markdown", Click: on(func() { app.NewSample(shell.KindMarkdown) })},
-					{Label: "New Word (.docx)", Click: on(func() { app.NewSample(shell.KindWord) })},
-					{Label: "New Excel (.xlsx)", Click: on(func() { app.NewSample(shell.KindExcel) })},
-					{Label: "New PowerPoint (.pptx)", Click: on(func() { app.NewSample(shell.KindPPT) })},
+					{Label: "New Markdown", Click: on(func() { app.NewBlank(shell.KindMarkdown) })},
+					{Label: "New Word (.docx)", Click: on(func() { app.NewBlank(shell.KindWord) })},
+					{Label: "New Excel (.xlsx)", Click: on(func() { app.NewBlank(shell.KindExcel) })},
+					{Label: "New PowerPoint (.pptx)", Click: on(func() { app.NewBlank(shell.KindPPT) })},
 					sep(),
 					{Label: "Open…", Accelerator: "CmdOrCtrl+O", Click: on(app.OpenDialog)},
 					{Label: "Open Folder…", Click: on(app.OpenFolderDialog)},

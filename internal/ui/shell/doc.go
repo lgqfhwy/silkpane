@@ -414,6 +414,41 @@ func OpenDocument(id int, path string, onPDFReady func()) (*TabDoc, error) {
 	return doc, nil
 }
 
+// NewBlankTab creates a completely empty, unmodified document for any editable format.
+func NewBlankTab(id int, kind DocKind) *TabDoc {
+	doc := &TabDoc{
+		ID:       id,
+		Kind:     kind,
+		Title:    "Untitled" + kind.DefaultExt(),
+		Encoding: "UTF-8",
+		SoftWrap: true,
+		PDFZoom:  1.25,
+	}
+	switch kind {
+	case KindMarkdown:
+		doc.Editor = newTextEditor(doc.Title, "")
+	case KindWord:
+		doc.WordDoc = word.NewDocument()
+		doc.WordRT = richtext.NewDocument(doc.WordDoc.Text)
+	case KindExcel:
+		doc.Workbook = excel.NewWorkbook()
+	case KindPPT:
+		doc.Deck = ppt.NewBlankDeck()
+	case KindCode:
+		doc.Editor = newTextEditor(doc.Title, "")
+		doc.configureCode(doc.Editor.Buffer.Language(), false)
+	case KindTXT:
+		doc.Editor = newTextEditor(doc.Title, "")
+	case KindJSON:
+		doc.Editor = newTextEditor(doc.Title, "")
+		doc.JSONValid = true
+	case KindHTML:
+		doc.Editor = newTextEditor(doc.Title, "")
+		doc.HTMLViewMode = 1 // Source mode so the user can start typing immediately
+	}
+	return doc
+}
+
 // NewSampleTab creates a clean, ready-to-edit document for any format.
 func NewSampleTab(id int, kind DocKind) *TabDoc {
 	doc := &TabDoc{
@@ -688,14 +723,18 @@ func (d *TabDoc) refreshStructure() {
 		_, d.HTMLBlocks = textdoc.ParseHTML(d.Editor.Buffer.String())
 	case KindJSON:
 		src := d.Editor.Buffer.String()
-		ok, line, col, msg := textdoc.ValidateJSON(src)
-		d.JSONValid = ok
 		d.JSONTree = nil
 		d.JSONErrMsg = ""
-		if ok {
-			d.JSONTree = textdoc.BuildJSONTree(src, 3000)
+		if strings.TrimSpace(src) == "" {
+			d.JSONValid = true
 		} else {
-			d.JSONErrMsg = fmt.Sprintf("Syntax error at Ln %d, Col %d: %s", line, col, msg)
+			ok, line, col, msg := textdoc.ValidateJSON(src)
+			d.JSONValid = ok
+			if ok {
+				d.JSONTree = textdoc.BuildJSONTree(src, 3000)
+			} else {
+				d.JSONErrMsg = fmt.Sprintf("Syntax error at Ln %d, Col %d: %s", line, col, msg)
+			}
 		}
 	default:
 		return
