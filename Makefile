@@ -1,0 +1,61 @@
+GO ?= $(shell if [ -x "$(HOME)/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.darwin-arm64/bin/go" ]; then echo "$(HOME)/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.darwin-arm64/bin/go"; else echo "go"; fi)
+export CGO_ENABLED = 0
+LDFLAGS = -s -w -X github.com/egoist/mygo.production=1
+TARGET_OS ?= $(shell GOTOOLCHAIN=auto $(GO) env GOOS)
+TARGET_ARCH ?= $(shell GOTOOLCHAIN=auto $(GO) env GOARCH)
+# Bound code growth from the UI, document engines and their dependencies.
+# The Intel macOS build also needs compact runtime code and tighter alignment.
+COMPACT = -gcflags=all=-l
+COMPILE_darwin_arm64 = $(COMPACT) -gcflags=runtime=
+# On the two largest targets use compact symbol names and the standard library's pure-Go
+# algorithms. The offline desktop client does not use net/http's HTTP/2 stack.
+# Avoid a second, stack-allocation path for variable-length slices on these targets.
+SMALL_X86 = -gcflags='all=-l -d=maxshapelen=16,variablemakethreshold=0'
+TAGS_darwin_amd64 = ,purego,nethttpomithttp2
+TAGS_windows_amd64 = ,purego,nethttpomithttp2
+COMPILE_darwin_amd64 = $(SMALL_X86)
+COMPILE_windows_amd64 = $(SMALL_X86)
+# Share the runtime allocation paths on Intel releases to fit the single-binary budget.
+# The Intel Mac release uses the smaller classic Go garbage collector.
+ENV_darwin_amd64 = GOEXPERIMENT=nosizespecializedmalloc,nogreenteagc
+ENV_windows_amd64 = GOEXPERIMENT=nosizespecializedmalloc
+COMPILE_linux = $(COMPACT) -gcflags=runtime=
+COMPILE_windows = $(COMPACT)
+LINK_darwin_amd64 = -funcalign=1
+LINK_windows = -funcalign=1
+
+define release
+$(ENV_$(1)_$(2)) GOOS=$(1) GOARCH=$(2) CGO_ENABLED=0 GOTOOLCHAIN=auto $(GO) build -trimpath -tags mygo_noinspector,mygo_nowebview$(TAGS_$(1)_$(2)) $(COMPILE_$(1)) $(COMPILE_$(1)_$(2)) -ldflags="$(strip $(LDFLAGS) $(LINK_$(1)) $(LINK_$(1)_$(2)))" -o $(3) ./cmd/myoffice
+@test "$$(wc -c < $(3))" -lt 15000000 || { echo "$(3) exceeds the 15 MB release budget"; exit 1; }
+endef
+
+.PHONY: build run test bench vet cross clean
+
+build:
+	$(call release,$(TARGET_OS),$(TARGET_ARCH),./myoffice)
+	@ls -lh ./myoffice
+
+run: build
+	./myoffice
+
+test:
+	GOTOOLCHAIN=auto $(GO) test -v ./internal/...
+
+bench:
+	GOTOOLCHAIN=auto $(GO) test -bench=. -benchmem ./internal/...
+
+vet:
+	GOTOOLCHAIN=auto $(GO) vet ./...
+
+cross:
+	mkdir -p dist
+	$(call release,darwin,arm64,dist/myoffice-darwin-arm64)
+	$(call release,darwin,amd64,dist/myoffice-darwin-amd64)
+	$(call release,linux,amd64,dist/myoffice-linux-amd64)
+	$(call release,linux,arm64,dist/myoffice-linux-arm64)
+	$(call release,windows,amd64,dist/myoffice-windows-amd64.exe)
+	$(call release,windows,arm64,dist/myoffice-windows-arm64.exe)
+	@ls -lh dist/
+
+clean:
+	rm -rf ./myoffice dist/
