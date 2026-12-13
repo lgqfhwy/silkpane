@@ -13,7 +13,10 @@ import (
 	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
-const fileRowHeight = 32
+const (
+	fileRowHeight     = 32
+	sidebarButtonSize = 26
+)
 
 func (a *App) renderSidebar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH float32) {
 	if !doc.hasOutline() {
@@ -190,7 +193,7 @@ func styleSidebarRow(row ui.Element, pal theme.Palette, active bool) {
 }
 
 func sidebarButton(c *ui.Context, pal theme.Palette, label string) ui.Element {
-	return chromeButton(c, pal, label).Size(26, 26)
+	return chromeButton(c, pal, label).Size(sidebarButtonSize, sidebarButtonSize)
 }
 
 func chromeButton(c *ui.Context, pal theme.Palette, label string) ui.Element {
@@ -470,16 +473,13 @@ func (a *App) renderWorkspaceFooter(c *ui.Context, pal theme.Palette) {
 	ui.Row(c.Key("workspace-footer")).Label("Workspace footer").Absolute().Left(0).Right(1).Bottom(0).
 		Height(footerHeight).AlignItems(ui.Center).Background(pal.SidebarBg).
 		BorderWidth(1, 0, 0, 0).BorderColor(pal.Border).Children(func() {
-		create := sidebarButton(c.Key("create"), pal, "New Markdown file").MarginLeft(1)
-		create.Children(func() { sidebarIcon(c, iconPlus, pal.TextMuted) })
-		if create.Clicked() {
-			a.newWorkspaceFile()
-		}
 		name := "Open Folder…"
 		if a.workspaceRoot != "" {
 			name = filepath.Base(a.workspaceRoot)
 		}
-		folder := ui.ButtonBase(c.Key("folder")).Label(name).Grow(1).Width(0).Height(26).PaddingLeft(26).Center().Clip().Cursor(ui.CursorPointer)
+		// Balance the two trailing buttons and their outer margin to center the folder name.
+		folder := ui.ButtonBase(c.Key("folder")).Label(name).Grow(1).Width(0).Height(sidebarButtonSize).
+			MarginLeft(2*sidebarButtonSize + 1).Center().Clip().Cursor(ui.CursorPointer)
 		folder.Children(func() { ui.Text(c, name).SingleLine().FontSize(12).TextColor(pal.TextMuted) })
 		more := sidebarButton(c.Key("more"), pal, "Workspace actions")
 		more.Children(func() { sidebarIcon(c, iconMore, pal.TextMuted) })
