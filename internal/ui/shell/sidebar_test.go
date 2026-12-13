@@ -50,6 +50,20 @@ func sidebarClick(t *testing.T, tt *ui.Tester, label string) {
 	tt.Frame()
 }
 
+func chooseTitleAction(t *testing.T, tt *ui.Tester, action string) {
+	t.Helper()
+	bar, ok := tt.Find("Document title bar")
+	if !ok {
+		t.Fatal("missing title bar")
+	}
+	tt.Move(bar.X+bar.W/2, bar.H/2)
+	sidebarClick(t, tt, "More")
+	if err := tt.ChooseMenuItem(action); err != nil {
+		t.Fatalf("choose %q from %v: %v", action, tt.Menu(), err)
+	}
+	tt.Frame()
+}
+
 func checkTabCount(t *testing.T, a *App, tt *ui.Tester, want int) {
 	t.Helper()
 	_, bar := tt.Find("Document tabs")
@@ -402,7 +416,7 @@ func TestSidebarNewFileCommitsPendingCell(t *testing.T) {
 	a.OpenFolder(dir)
 	a.OpenPath(path)
 	tt := ui.NewTester(a.View, 1400, 720)
-	sidebarClick(t, tt, "Table")
+	chooseTitleAction(t, tt, "Table")
 	sidebarClick(t, tt, "Formula bar")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("changed")
@@ -584,17 +598,17 @@ func TestSidebarFiles(t *testing.T) {
 			t.Fatal("missing untitled document")
 		}
 	}
-	sidebarClick(t, tt, "Slides")
+	chooseTitleAction(t, tt, "Slides")
 	sidebarClick(t, tt, "Slide 2")
 	if a.activeDoc().SlideIdx != 1 || !a.showSidebar || a.activeDoc().ShowSlides {
 		t.Fatal("temporary slide strip interfered with Files")
 	}
-	sidebarClick(t, tt, "Slides")
+	chooseTitleAction(t, tt, "Slides")
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
 	if !tt.HasText("Slide 2") || tt.HasText("Resize sidebar") {
 		t.Fatal("hiding Files also hid the slide strip")
 	}
-	sidebarClick(t, tt, "Slides")
+	chooseTitleAction(t, tt, "Slides")
 	if _, ok := tt.Find("Slide 2"); ok || a.showSidebar {
 		t.Fatal("closing the slide strip opened Files")
 	}
@@ -816,7 +830,7 @@ func TestMarkdownTitleAccessories(t *testing.T) {
 	a.openTextTab("Plan.md", KindMarkdown, src)
 	doc := a.activeDoc()
 	tt := ui.NewTester(a.View, 1100, 600)
-	controls := []string{"Word Count", "Show Outline Popover", "Toggle sidebar"}
+	controls := []string{"Word Count", "More", "Toggle sidebar"}
 	checkGroup := func(visible bool) {
 		t.Helper()
 		for _, label := range controls {
@@ -856,7 +870,7 @@ func TestMarkdownTitleAccessories(t *testing.T) {
 	if a.wordCountOpen || tt.HasText("Reading Time") {
 		t.Fatal("clicking Word Count again left its popover open")
 	}
-	sidebarClick(t, tt, controls[1])
+	chooseTitleAction(t, tt, "Outline")
 	tt.Move(1000, 350)
 	checkGroup(true)
 	if panel := checkPopover(outline); panel.W < 230 || panel.W > 250 || panel.H > 360 {
@@ -873,7 +887,7 @@ func TestMarkdownTitleAccessories(t *testing.T) {
 	}
 	checkHeadingInViewport(t, tt, doc)
 	tt.Move(1040, 13)
-	sidebarClick(t, tt, controls[1])
+	chooseTitleAction(t, tt, "Outline")
 	sidebarClick(t, tt, "Pin Outline")
 	if !a.showSidebar || !a.outlineOpen || a.outlinePopoverOpen || !tt.HasText("OUTLINE") {
 		t.Fatal("Pin Outline did not open the sidebar outline")
@@ -886,8 +900,12 @@ func TestMarkdownTitleAccessories(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeySlash)
 	tt.Move(1020, 580)
 	checkGroup(false)
+	tt.Move(1050, 16)
+	if _, ok := tt.Find("Toggle sidebar"); !ok {
+		t.Fatal("source mode lost the sidebar action")
+	}
 	exit, ok := tt.AccessByRole(ui.RoleButton, "Exit Source Code Mode")
-	if !ok || exit.Description != "Exit Source Code Mode (⌘/)" || exit.Bounds.X+exit.Bounds.W != 1100-14 {
+	if !ok || exit.Description != "Exit Source Code Mode (⌘/)" || exit.Bounds.X+exit.Bounds.W != outline.X-6 {
 		t.Fatalf("source mode exit %+v", exit)
 	}
 	sidebarClick(t, tt, "Exit Source Code Mode")
@@ -965,7 +983,7 @@ func TestScrollableOutlinePopover(t *testing.T) {
 	doc := a.activeDoc()
 	tt := ui.NewTester(a.View, 1000, 540)
 	tt.Move(860, 13)
-	sidebarClick(t, tt, "Show Outline Popover")
+	chooseTitleAction(t, tt, "Outline")
 	panel, ok := tt.AccessByRole(ui.RolePopup, "")
 	header, _ := tt.Find("Pin Outline")
 	if !ok || panel.Bounds.H > 360 || panel.Bounds.H < 330 {

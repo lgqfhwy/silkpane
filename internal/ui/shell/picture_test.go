@@ -105,8 +105,7 @@ func TestPictureViewer(t *testing.T) {
 	if x == v.dx {
 		t.Fatal("drag didn't pan")
 	}
-	a.Zoom(ui.Key0)
-	tt.Frame()
+	chooseTitleAction(t, tt, "Actual Pixels")
 	if v.zoom*v.screenScale != 1 {
 		t.Fatal("not at actual pixels")
 	}

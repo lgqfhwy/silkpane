@@ -33,73 +33,6 @@ func (d *TabDoc) delimited() bool {
 	return false
 }
 
-func (a *App) titleTools(c *ui.Context, d *TabDoc, p theme.Palette, left, height float32) float32 {
-	if d == nil || d.Kind == KindMarkdown || d.Kind == KindImage {
-		return 0
-	}
-	compact := a.compact
-	group := ui.Row(c.Key("view-tools")).Absolute().Left(left).Top(0).Height(height).Gap(2).AlignItems(ui.Center)
-	group.Children(func() {
-		tool := func(label string) {
-			if quiet(c, p, label, label, d.tools).Role(ui.RoleToggleButton).Checked(d.tools).Clicked() {
-				d.tools = !d.tools
-				d.picker = ""
-			}
-		}
-		switch d.Kind {
-		case KindPDF:
-			a.pdfTools(c, d, p)
-		case KindWord:
-			tool("Format")
-		case KindExcel:
-			if d.delimited() {
-				tool("Table")
-			} else {
-				tool("Format")
-			}
-		case KindPPT:
-			pinned := a.showSidebar && a.outlineOpen
-			wide := a.paneWidth >= 940 && !a.showSidebar
-			slides := pinned || d.ShowSlides || wide && !d.hideSlides
-			if quiet(c, p, "Slides", "Slides", slides).Role(ui.RoleToggleButton).Checked(slides).Clicked() {
-				d.finishInline(true)
-				if pinned {
-					a.outlineOpen = false
-					a.searchOpen = false
-					a.fileFilter = ""
-				} else if wide {
-					d.hideSlides = slides
-					d.ShowSlides = false
-				} else {
-					d.ShowSlides = !d.ShowSlides
-				}
-			}
-			if !compact && quiet(c, p, "+ Slide", "+ Slide", false).Clicked() {
-				d.addSlide()
-			}
-			tool("Insert")
-			if quiet(c, p, "▶ Present", "Present", false).Clicked() {
-				d.finishInline(true)
-				d.picker = ""
-				d.Presenting = true
-			}
-		case KindJSON:
-			for i, mode := range []string{"Source", "Tree"} {
-				if quiet(c, p, mode, mode, d.JSONViewMode == i).Clicked() {
-					d.JSONViewMode = i
-					d.focusEditor = i == 0
-				}
-			}
-			if !compact && d.tableReady() && quiet(c, p, "Open as Sheet", "Table", false).Clicked() {
-				a.jsonSheet(d)
-			}
-			tool("More")
-
-		}
-	})
-	return group.Bounds().W
-}
-
 func (a *App) svgMenu(m *ui.Menu, d *TabDoc) {
 	label := "Edit SVG Source"
 	if d.picture == nil {
@@ -155,5 +88,127 @@ func (a *App) viewMenu(m *ui.Menu, d *TabDoc) {
 	}
 	if m.Item("Command Palette…").Shortcut(ui.Cmd, ui.KeyK).Chosen() {
 		a.OpenPalette()
+	}
+}
+
+func (d *TabDoc) toolLabel() string {
+	if d.delimited() {
+		return "Table"
+	}
+	return "Format"
+}
+
+func (d *TabDoc) toggleTools() {
+	d.tools = !d.tools
+	d.picker = ""
+}
+
+func (d *TabDoc) present() {
+	d.finishInline(true)
+	d.picker = ""
+	d.Presenting = true
+}
+
+func (d *TabDoc) setJSONMode(mode int) {
+	d.JSONViewMode = mode
+	d.focusEditor = mode == 0
+}
+
+func (a *App) slideMenuItem(m *ui.Menu, d *TabDoc) {
+	pinned := a.showSidebar && a.outlineOpen
+	wide := a.paneWidth >= 940 && !a.showSidebar
+	slides := pinned || d.ShowSlides || wide && !d.hideSlides
+	if m.Item("Slides").Checked(slides).Chosen() {
+		d.finishInline(true)
+		if pinned {
+			a.outlineOpen, a.searchOpen = false, false
+			a.fileFilter = ""
+		} else if wide {
+			d.hideSlides = slides
+			d.ShowSlides = false
+		} else {
+			d.ShowSlides = !d.ShowSlides
+		}
+	}
+}
+
+// Every shortcut on the title bar is also reachable here in narrow windows.
+func (a *App) moreMenu(m *ui.Menu, d *TabDoc) {
+	tools := func(label string) {
+		if m.Item(label).Checked(d.tools).Chosen() {
+			d.toggleTools()
+		}
+	}
+	if d.hasWordCount() && m.Item("Word Count").Chosen() {
+		a.wordCountOpen, a.outlinePopoverOpen = true, false
+	}
+	switch d.Kind {
+	case KindMarkdown:
+		if m.Item("Outline").Chosen() {
+			a.outlinePopoverOpen, a.wordCountOpen = true, false
+		}
+		m.Separator()
+		for i, label := range []string{"Live", "Source", "Split"} {
+			if m.Item(label).Checked(d.MDMode == i).Chosen() {
+				d.MDMode = i
+			}
+		}
+		if m.Item("Focus Mode").Checked(d.FocusMode).Chosen() {
+			d.FocusMode = !d.FocusMode
+		}
+	case KindWord, KindExcel:
+		tools(d.toolLabel())
+		if d.delimited() && m.Item("Save as XLSX…").Chosen() {
+			a.SaveActive(true)
+		}
+	case KindPPT:
+		if m.Item("Present").Chosen() {
+			d.present()
+		}
+		a.slideMenuItem(m, d)
+		tools("Insert")
+	case KindJSON:
+		for i, label := range []string{"Source", "Tree"} {
+			if m.Item(label).Checked(d.JSONViewMode == i).Disabled(i == 1 && !d.JSONValid).Chosen() {
+				d.setJSONMode(i)
+			}
+		}
+		if d.tableReady() && m.Item("Open as Sheet").Chosen() {
+			a.jsonSheet(d)
+		}
+		tools("JSON Tools")
+	case KindPDF:
+		if _, n := d.pdfPages(); n > 0 {
+			if m.Item("Pages").Checked(a.showSidebar && a.outlineOpen).Chosen() {
+				a.togglePages()
+			}
+			a.zoomMenu(m, "Actual Size", "Fit to Width")
+			if d.PDFNative != nil && m.Item("Find…").Shortcut(ui.Cmd, ui.KeyF).Chosen() {
+				a.PDFFind()
+			}
+		}
+	case KindImage:
+		if v := d.picture; v != nil && v.src != nil {
+			a.zoomMenu(m, "Actual Pixels", "Fit to Window")
+			if m.Item("Transparency Grid").Checked(v.grid).Chosen() {
+				v.grid = !v.grid
+			}
+		}
+	}
+	a.viewMenu(m, d)
+}
+
+func (a *App) zoomMenu(m *ui.Menu, actual, fit string) {
+	if m.Item("Zoom In").Shortcut(ui.Cmd, ui.KeyEqual).Chosen() {
+		a.Zoom(ui.KeyEqual)
+	}
+	if m.Item("Zoom Out").Shortcut(ui.Cmd, ui.KeyMinus).Chosen() {
+		a.Zoom(ui.KeyMinus)
+	}
+	if m.Item(actual).Shortcut(ui.Cmd, ui.Key0).Chosen() {
+		a.Zoom(ui.Key0)
+	}
+	if m.Item(fit).Shortcut(ui.Cmd, ui.Key9).Chosen() {
+		a.Zoom(ui.Key9)
 	}
 }
