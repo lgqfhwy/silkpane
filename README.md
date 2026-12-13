@@ -1,6 +1,15 @@
 # Silkpane —— 基于 `egoist/mygo` 的极速、极简、极优雅跨平台办公套件方案
 
-> **愿景**：用纯 Go 与原生 GPU 渲染，打造世界上**启动最快、包体最小、内存最省、界面如 Typora 般极致简洁优雅**的跨平台桌面办公与文档套件，一站式原生支持 **Word (`.docx`)、Excel (`.xlsx`/`.csv`)、PowerPoint (`.pptx`)、Markdown (`.md`)、PDF 查看 (`.pdf`)、图片查看、TXT (`.txt`/`.log`)、JSON (`.json`/`.jsonl`)、HTML (`.html`) 与 Code 代码文件编辑 (`.go`/`.ts`/`.py`/`.rs` 等)**。
+> Silkpane 是基于 Go 和原生 GPU 渲染的桌面办公套件，支持 **Word、Excel、PowerPoint、Markdown、PDF、图片和 Code** 七类文件。
+
+新建菜单提供 Markdown、Word、Excel、PowerPoint 和 Code 五个入口。PDF 和图片可直接打开查看。
+
+### Code 编辑器
+
+- 纯文本、日志、JSON、HTML、编程语言和配置文件都使用 Code 编辑器，支持行号、语法高亮、查找替换、跳行和自动换行。
+- 新建 Code 默认打开 `Untitled.txt`，语言模式为 `Plain Text`。打开文件、首次保存或另存为新路径时，根据文件名和脚本首行识别语言。`.jsonl` 和 `.ndjson` 使用 JSON 高亮。
+- 点击文件名，或用 `⌘/Ctrl + K` 打开命令面板，选择 `Change Language Mode…` 切换语言。`Auto Detect` 恢复自动识别。原路径保存保留当前选择。
+- Code 文件达到 10 MiB 时切换到只读模式，按可见行渲染，支持搜索和跳行。
 
 ---
 
@@ -25,7 +34,7 @@ flowchart TB
     subgraph UI["MyGo Native GPU UI 层 (CGO_ENABLED=0 · Typora 级极简美学)"]
         Shell["默认零工具栏无边框壳层<br/>TitleBarHidden · 隐藏式大纲侧栏 · Focus/打字机模式 · Cmd+K 命令面板 · 毛玻璃按需气泡"]
         MDView["Markdown 模块<br/>即时渲染 / 源码 / 分屏"]
-        TextView["TXT / JSON / HTML 模块<br/>GB 级日志 · JSON 折叠树 · HTML 源码编辑"]
+        TextView["Code 编辑器<br/>统一源码视图 · 自动识别语言 · 大文件只读模式"]
         DocView["Word 模块 (.docx)<br/>流式专注 / 精确分页"]
         SheetView["Excel 模块 (.xlsx/.csv)<br/>120fps GPU 虚拟网格画布"]
         SlideView["PPT 模块 (.pptx)<br/>矢量无限画布 / 双屏演讲"]
@@ -35,7 +44,7 @@ flowchart TB
 
     subgraph Engine["纯 Go 六大自研文档模块 (internal/engine · 按需懒加载)"]
         MDEng["Markdown 引擎<br/>Goldmark AST + 增量块重排"]
-        TextEng["轻量文本/结构化引擎<br/>mmap 行索引 · gjson/pretty · x/net/html · 自研极小词法高亮"]
+        TextEng["Code 引擎<br/>MyGo 编辑器 · mmap 行索引 · 可见行语法高亮"]
         DocEng["Word 引擎<br/>OOXML 样式级联 + 异步增量分页器"]
         SheetEng["Excel 引擎<br/>Excelize/EFP + 稀疏列式瓦片 + 并行 DAG 公式引擎"]
         SlideEng["PPT 引擎<br/>矢量场景图 + 自研 2D 仿射变换与智能对齐"]
@@ -67,13 +76,13 @@ flowchart TB
 1. **[01-research-report.md](docs/01-research-report.md)** — **深度调研报告**
    - `egoist/mygo` 框架源码级能力评估与当前 `v1.0.0-beta` 局限分析
    - 主流 Office 与 Markdown 竞品（MS Office / WPS / LibreOffice / OnlyOffice / Apple iWork / Typora）架构与性能对比
-   - 纯 Go 办公/文本/JSON/HTML/PDF 生态库全景调研与协议/体积审查
+   - 纯 Go 办公、代码编辑与 PDF 生态库全景调研与协议/体积审查
 
 2. **[02-architecture-and-design.md](docs/02-architecture-and-design.md)** — **产品哲学与系统架构设计方案**
    - **对标 Typora 的极简交互与视觉设计系统**（默认零工具栏、即时渲染、Focus/打字机模式、按需浮现控件）
    - 三大技术路线对比与纯 Native GPU 选型依据
    - 统一文档内核与 **OOXML 无损回写（Round-Trip）** 架构
-   - **Word / Excel / PPT / Markdown / PDF 查看 / TXT / JSON / HTML** 六大引擎模块深度技术方案
+   - **Word / Excel / PPT / Markdown / PDF 查看 / Code** 六大引擎模块深度技术方案
    - **开源组件清单与架构映射总表**（含全部仓库链接、协议与包体积影响评估）
 
 3. **[03-performance-roadmap-and-risks.md](docs/03-performance-roadmap-and-risks.md)** — **极致性能与极限包体工程、目录结构与落地路线图**

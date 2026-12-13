@@ -25,7 +25,6 @@ func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) 
 	if st == nil {
 		return
 	}
-	st.SoftWrap = doc.SoftWrap
 
 	// Typora Live Preview mode (0): true prose typography, NO code gutter, NO active-line bar, dark ink headings.
 	if doc.MDMode == 0 {

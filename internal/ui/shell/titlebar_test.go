@@ -9,7 +9,7 @@ import (
 )
 
 func TestTitleFilenameStaysCentered(t *testing.T) {
-	for _, kind := range []DocKind{KindMarkdown, KindWord, KindExcel, KindPPT, KindJSON, KindCode, KindTXT, KindHTML} {
+	for _, kind := range []DocKind{KindMarkdown, KindWord, KindExcel, KindPPT, KindCode} {
 		t.Run(kind.Badge(), func(t *testing.T) {
 			a := NewApp()
 			a.NewBlank(kind)

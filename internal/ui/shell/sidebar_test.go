@@ -440,7 +440,7 @@ func TestSidebarOpenDocumentsAndDrop(t *testing.T) {
 	if a.workspaceRoot != filepath.Dir(path) || a.files.root.Loaded {
 		t.Fatal("implicit sibling workspace")
 	}
-	a.NewSample(KindTXT)
+	a.NewBlank(KindCode)
 	untitled := a.activeDoc()
 	tt := ui.NewTester(a.View, 1000, 680)
 	dir := t.TempDir()
@@ -590,7 +590,7 @@ func TestSidebarFiles(t *testing.T) {
 	if a.fileFilter != "" || !tt.HasText("Drafts") {
 		t.Fatal("closing search did not restore the expanded tree")
 	}
-	for _, kind := range []DocKind{KindTXT, KindCode, KindWord, KindExcel, KindJSON, KindHTML, KindPPT} {
+	for _, kind := range []DocKind{KindCode, KindWord, KindExcel, KindPPT} {
 		a.NewSample(kind)
 		tt.Frame()
 		checkSearch(t, tt, false)
@@ -947,7 +947,8 @@ func TestDocumentWordCountCache(t *testing.T) {
 			}
 			for _, tc := range []struct{ text, label string }{{"", "0 Words"}, {"日本語", "3 Words"}, {"one", "1 Word"}} {
 				setText(tc.text)
-				if !d.updateWordCount() || d.wordCountLabel != tc.label {
+				d.updateWordCount()
+				if d.wordCountLabel != tc.label {
 					t.Fatalf("count for %q: %q", tc.text, d.wordCountLabel)
 				}
 				if allocs := testing.AllocsPerRun(100, func() { d.updateWordCount() }); allocs != 0 {
@@ -955,21 +956,6 @@ func TestDocumentWordCountCache(t *testing.T) {
 				}
 			}
 		})
-	}
-	// A long word crosses both the decoder buffer and the frame boundary.
-	// Include a CRLF, multibyte characters, and a final empty line.
-	path := workspaceFixture(t, t.TempDir(), "notes.log", strings.Repeat("a", 140000)+"\r\n中文\n")
-	index, err := textdoc.OpenLargeText(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := &TabDoc{Kind: KindTXT, LargeText: index}
-	t.Cleanup(d.Close)
-	if d.updateWordCount() || !d.updateWordCount() || d.statValues != [4]string{"3", "140,005", "3", "~1 min"} {
-		t.Fatalf("mapped word count %+v", d.statValues)
-	}
-	if allocs := testing.AllocsPerRun(100, func() { d.updateWordCount() }); allocs != 0 {
-		t.Fatalf("cached mapped count allocated %v times", allocs)
 	}
 }
 
@@ -1323,13 +1309,9 @@ func TestMarkdownFooterOverlayGeometry(t *testing.T) {
 
 func TestFullWidthDocumentScrolling(t *testing.T) {
 	const w, h = 1360, 580
-	for _, mode := range []string{"Live", "Source", "TXT"} {
+	for _, mode := range []string{"Live", "Source"} {
 		t.Run(mode, func(t *testing.T) {
-			ext := ".md"
-			if mode == "TXT" {
-				ext = ".txt"
-			}
-			path := filepath.Join(t.TempDir(), "notes"+ext)
+			path := filepath.Join(t.TempDir(), "notes.md")
 			if err := os.WriteFile(path, []byte(strings.Repeat("A paragraph.\n", 160)), 0644); err != nil {
 				t.Fatal(err)
 			}

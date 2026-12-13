@@ -79,31 +79,32 @@ func (a *App) renderWelcomeLauncher(c *ui.Context, pal theme.Palette) {
 	})
 }
 
+// NewFileOption describes one entry shared by the launcher, File menu and palette.
+type NewFileOption struct {
+	Kind                 DocKind
+	Name                 string
+	id, detail, keywords string
+}
+
+func NewFileOptions() []NewFileOption {
+	return []NewFileOption{
+		{KindMarkdown, "Markdown", "new.md", "Live preview", "md"},
+		{KindWord, "Word", "new.docx", "Editable page layout", "document docx"},
+		{KindExcel, "Excel", "new.xlsx", "Sheets and formulas", "spreadsheet xlsx csv"},
+		{KindPPT, "PowerPoint", "new.pptx", "Slides and presentation mode", "deck ppt pptx slide presentation"},
+		{KindCode, "Code", "new.code", "Start in Plain Text", "source text txt log json jsonl html config go"},
+	}
+}
+
 func (a *App) welcomeNewMenu(m *ui.Menu) {
-	if m.Item("Markdown (.md)").Shortcut(ui.Cmd, ui.KeyT).Chosen() {
-		a.NewBlank(KindMarkdown)
-	}
-	if m.Item("Word Document (.docx)").Chosen() {
-		a.NewBlank(KindWord)
-	}
-	if m.Item("Spreadsheet (.xlsx)").Chosen() {
-		a.NewBlank(KindExcel)
-	}
-	if m.Item("Presentation (.pptx)").Chosen() {
-		a.NewBlank(KindPPT)
-	}
-	m.Separator()
-	if m.Item("Plain Text (.txt)").Chosen() {
-		a.NewBlank(KindTXT)
-	}
-	if m.Item("Source Code (.go)").Chosen() {
-		a.NewBlank(KindCode)
-	}
-	if m.Item("JSON (.json)").Chosen() {
-		a.NewBlank(KindJSON)
-	}
-	if m.Item("HTML (.html)").Chosen() {
-		a.NewBlank(KindHTML)
+	for _, opt := range NewFileOptions() {
+		item := m.Item(opt.Name)
+		if opt.Kind == KindMarkdown {
+			item.Shortcut(ui.Cmd, ui.KeyT)
+		}
+		if item.Chosen() {
+			a.NewBlank(opt.Kind)
+		}
 	}
 }
 
