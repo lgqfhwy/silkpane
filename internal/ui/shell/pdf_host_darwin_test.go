@@ -35,15 +35,15 @@ func TestNativePDFDocOpenAndToolbar(t *testing.T) {
 	}
 	nd.Close()
 
-	// Headless UI test verifying simplified PDF toolbar (Zoom In/Out/Fit Width, no Dark Read).
+	// Headless UI test verifying simplified PDF toolbar (Zoom In/Out only, no Dark Read or Fit Width button).
 	app := NewApp()
 	app.OpenPath(pdfPath)
 	tt := ui.NewTester(app.View, 960, 640)
 	if _, ok := tt.Find("Dark Read"); ok {
 		t.Fatalf("Dark Read button should be removed")
 	}
-	if _, ok := tt.Find("Fit Width"); !ok {
-		t.Fatalf("expected Fit Width button in PDF toolbar")
+	if _, ok := tt.Find("Fit Width"); ok {
+		t.Fatalf("Fit Width button should be removed")
 	}
 	doc := app.activeDoc()
 	if doc == nil {

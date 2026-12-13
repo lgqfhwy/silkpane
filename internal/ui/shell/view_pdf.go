@@ -54,7 +54,6 @@ func (a *App) renderPDFView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 
 	var nPages, curPage int
 	var scale float64
-	var autoScales bool
 	if nativeReady {
 		if doc.PDFFindQuery != doc.PDFNative.searchApplied {
 			a.pdfHost.startSearch(doc.PDFNative, doc.PDFFindQuery)
@@ -62,7 +61,6 @@ func (a *App) renderPDFView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 		nPages = doc.PDFNative.pageCount
 		curPage = doc.PDFNative.savedPage
 		scale = max(0.01, doc.PDFNative.savedScale)
-		autoScales = doc.PDFNative.savedAutoScales
 	} else {
 		if !fallbackPDFHasDoc(doc) {
 			return
@@ -93,13 +91,6 @@ func (a *App) renderPDFView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 			ui.Textf(c, "%.0f%%", scale*100).FontSize(12).TextColor(pal.TextMuted)
 			if ui.Button(c.Key("pdf-zp"), "+").Padding(2, 8).Clicked() {
 				a.PDFZoomIn()
-			}
-			fitBtn := ui.Button(c.Key("pdf-fit"), "Fit Width").Padding(2, 8)
-			if autoScales {
-				fitBtn.Background(pal.AccentSoft)
-			}
-			if fitBtn.Clicked() {
-				a.PDFFitWidth()
 			}
 
 			ui.Box(c).Grow(1)
