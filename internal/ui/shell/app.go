@@ -33,7 +33,7 @@ type App struct {
 	outlineOpen                     bool
 	flatFiles                       bool
 	folderMenuOpen                  bool
-	titleMenuOpen                   bool
+	titleMenuOpen, moreOpen         bool
 	accessoryDocID                  int
 	wordCountOpen                   bool
 	outlinePopoverOpen              bool
@@ -636,7 +636,7 @@ func (a *App) View(c *ui.Context) {
 		presenting := doc != nil && doc.Presenting
 		sidebarVisible := a.showSidebar && !presenting
 		tb := c.TitleBar()
-		barH := max(float32(26), tb.Height)
+		barH := max(float32(32), tb.Height)
 		leadPad := max(float32(14), tb.Left+8)
 		a.filterFocused = false
 		a.paneWidth, _ = c.Size()
@@ -732,7 +732,11 @@ func (a *App) documentMenu(m *ui.Menu) {
 	}
 	m.Separator()
 	readOnly := !doc.canSave()
-	if m.Item("Save").Shortcut(ui.Cmd, ui.KeyS).Disabled(readOnly).Chosen() {
+	save := m.Item("Save").Shortcut(ui.Cmd, ui.KeyS).Disabled(readOnly)
+	if doc.Dirty {
+		save.Trailing("Edited")
+	}
+	if save.Chosen() {
 		a.SaveActive(false)
 	}
 	if m.Item("Save As…").Shortcut(ui.Cmd|ui.Shift, ui.KeyS).Disabled(readOnly).Chosen() {
@@ -758,130 +762,6 @@ func (a *App) documentMenu(m *ui.Menu) {
 	}
 	if m.Item("Close Tab").Shortcut(ui.Cmd, ui.KeyW).Chosen() {
 		a.CloseActiveTab()
-	}
-}
-
-func (a *App) renderTitleBar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH, leadPad float32) {
-	right := c.TitleBar().Right + 14
-	inset := max(leadPad, right)
-	bar := ui.Row(c).Label("Document title bar").FillWidth().Height(barH).Shrink(0).Center().
-		Padding(0, inset).Background(pal.PaperBg).DragWindow()
-	id := 0
-	if doc != nil {
-		id = doc.ID
-	}
-	source := doc != nil && doc.Kind == KindMarkdown && doc.MDMode == 1
-	if id != a.accessoryDocID || source {
-		a.accessoryDocID = id
-		a.wordCountOpen, a.outlinePopoverOpen = false, false
-	}
-	bar.Children(func() {
-		a.compact = a.paneWidth-2*inset < 560
-		extra := a.titleTools(c, doc, pal, leadPad, barH)
-		if extra > 0 {
-			pad := leadPad + extra + 6
-			if 2*pad+140 > a.paneWidth {
-				bar.Padding(0, right, 0, pad)
-			} else {
-				bar.Padding(0, pad)
-			}
-		}
-		if source || bar.Hovered() || a.wordCountOpen || a.outlinePopoverOpen {
-			group := ui.Row(c.Key("title-accessories")).Absolute().Right(right).Top(0).Bottom(0).AlignItems(ui.Center).Gap(6)
-			group.Children(func() { a.titleAccessories(c, doc, pal, source) })
-			pad := max(inset, leadPad+extra+6, right+group.Bounds().W)
-			if 2*pad+140 > a.paneWidth && extra > 0 {
-				bar.Padding(0, right+group.Bounds().W, 0, leadPad+extra+6)
-			} else {
-				bar.Padding(0, pad)
-			}
-		}
-		if doc == nil {
-			return
-		}
-		ink := ui.RGB(51, 51, 51)
-		b := ui.ButtonBase(c.Key("document-menu")).Label("Document actions").KeepFocus().Height(barH).MaxWidthPercent(100).
-			Row().AlignItems(ui.Center).Gap(5).Clip().Cursor(ui.CursorPointer)
-		b.PopoverMenuButton(a.documentMenu, ui.PopoverMenuButtonOptions{Open: &a.titleMenuOpen})
-		b.Children(func() {
-			sidebarIcon(c, iconPage, pal.TextMuted)
-			ui.Text(c, doc.filename()).SingleLine().TruncateMiddle().FontSize(12.5).FontWeight(500).TextColor(ink)
-			if doc.Dirty {
-				ui.Text(c, "— Edited").SingleLine().Shrink(0).FontSize(12.5).TextColor(pal.TextMuted)
-			}
-			// Reserve the chevron's space so the proxy and filename stay still on hover.
-			if b.Hovered() || a.titleMenuOpen {
-				sidebarIcon(c, iconChevron, pal.TextMuted)
-			} else {
-				ui.Box(c).Width(8).Shrink(0)
-			}
-		})
-	})
-}
-
-func accessoryText(c *ui.Context, pal theme.Palette, label, caption string) ui.Element {
-	b := chromeButton(c.Key(label), pal, label).PaddingX(5).KeepFocus()
-	b.Children(func() { ui.Text(c, caption).SingleLine().FontSize(11.5).TextColor(pal.TextMuted) })
-	return b
-}
-
-func (a *App) titleAccessories(c *ui.Context, doc *TabDoc, pal theme.Palette, source bool) {
-	if source {
-		const label = "Exit Source Code Mode"
-		if accessoryText(c, pal, label+" (⌘/)", label).Label(label).Clicked() {
-			doc.MDMode = 0
-		}
-		return
-	}
-	if doc != nil && doc.LargeText == nil && !doc.logView && (doc.Kind == KindMarkdown || doc.Kind == KindWord || doc.Kind == KindTXT) && (doc.Kind == KindMarkdown || a.paneWidth > 600) {
-		if !doc.updateWordCount() {
-			c.Invalidate()
-		}
-		b := accessoryText(c, pal, "Word Count", doc.wordCountLabel)
-		if b.Clicked() {
-			a.wordCountOpen, a.outlinePopoverOpen = !a.wordCountOpen, false
-		}
-		if a.wordCountOpen {
-			ui.Popover(c, b, &a.wordCountOpen, func() {
-				ui.Column(c).Width(184).Padding(8).Gap(5).Children(func() {
-					for i, label := range [...]string{"Words", "Characters", "Lines", "Reading Time"} {
-						ui.Row(c.Key(label)).FillWidth().AlignItems(ui.Center).Children(func() {
-							ui.Text(c, label).Grow(1).FontSize(12).TextColor(pal.TextMuted)
-							ui.Text(c, doc.statValues[i]).FontSize(12).TextColor(pal.Text)
-						})
-					}
-				})
-			}).AttachTo(b, ui.AnchorBottomEnd, ui.AnchorTopEnd)
-		}
-	}
-	if doc != nil && doc.Kind == KindMarkdown {
-		const label = "Show Outline Popover"
-		b := chromeButton(c.Key(label), pal, label).Width(24).KeepFocus()
-		b.Children(func() { sidebarIcon(c, iconOutline, pal.TextMuted) })
-		if b.Clicked() {
-			a.outlinePopoverOpen, a.wordCountOpen = !a.outlinePopoverOpen, false
-		}
-		if a.outlinePopoverOpen {
-			ui.Popover(c, b, &a.outlinePopoverOpen, func() {
-				ui.Column(c).Width(230).Height(float32(min(350, 32+32*max(1, len(doc.outlineHeadings()))))).Children(func() {
-					ui.Row(c).FillWidth().Height(32).Shrink(0).PaddingX(6).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "Outline").Grow(1).FontSize(13).Bold().TextColor(pal.Text)
-						if accessoryText(c, pal, "Pin Outline", "Pin Outline").Clicked() {
-							a.outlinePopoverOpen = false
-							a.showSidebar, a.outlineOpen = true, true
-							a.searchOpen, a.folderMenuOpen, a.fileFilter = false, false, ""
-						}
-					})
-					a.renderOutline(c, doc, pal, "")
-				})
-			}).AttachTo(b, ui.AnchorBottomEnd, ui.AnchorTopEnd)
-		}
-	}
-	b := chromeButton(c.Key("toggle-sidebar"), pal, "Toggle Sidebar (⌘⇧L)").Label("Toggle sidebar").Width(24).KeepFocus().
-		Role(ui.RoleToggleButton).Checked(a.showSidebar).KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyL)
-	b.Children(func() { sidebarIcon(c, iconSidebar, pal.TextMuted) })
-	if b.Clicked() {
-		a.ToggleSidebar()
 	}
 }
 
@@ -978,6 +858,7 @@ func (a *App) commandItems() []command.Item {
 			items = append(items, command.Item{ID: "file.pdf", Title: "Export Vector PDF & Preview", Detail: "Open the PDF after exporting", Keywords: "export pdf print", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyE}})
 		}
 		add := func(id, title string) { items = append(items, command.Item{ID: id, Title: title}) }
+		add("view.more", "More document actions…")
 		switch d.Kind {
 		case KindMarkdown:
 			add("view.focus", "Toggle paragraph focus")
@@ -1031,8 +912,11 @@ func (a *App) runCommand(c *ui.Context, id string) {
 			a.showSidebar, a.outlineOpen, a.searchOpen = true, true, false
 			a.fileFilter = ""
 			return
+		case "view.more":
+			a.moreOpen = true
+			return
 		case "tools":
-			d.tools = !d.tools
+			d.toggleTools()
 			return
 		case "lines":
 			d.lines = !d.lines

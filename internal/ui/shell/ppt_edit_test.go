@@ -34,8 +34,8 @@ func TestPowerPointEditing(t *testing.T) {
 		}
 		return sh
 	}
-	click("Insert")
-	click("+ Slide")
+	chooseTitleAction(t, tt, "Insert")
+	chooseTitleAction(t, tt, "New Slide")
 	click("+ Text")
 	if selected().Kind != ppt.ShapeText {
 		t.Fatal("text insertion")
@@ -208,8 +208,8 @@ func TestPowerPointEditing(t *testing.T) {
 		t.Fatal("undo slide delete")
 	}
 	click("Redo")
-	click("Slides")
-	click("▶ Present")
+	chooseTitleAction(t, tt, "Slides")
+	chooseTitleAction(t, tt, "Present")
 	if !d.Presenting {
 		t.Fatal("presenter")
 	}
@@ -245,10 +245,7 @@ func TestInlineTextCommitBlurAndCancel(t *testing.T) {
 	a.NewSample(KindPPT)
 	d := a.activeDoc()
 	tt := ui.NewTester(a.View, 1180, 780)
-	if err := tt.Click("Insert"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	chooseTitleAction(t, tt, "Insert")
 	if err := tt.Click("+ Text"); err != nil {
 		t.Fatal(err)
 	}
@@ -287,10 +284,7 @@ func TestInlineTextCommitBlurAndCancel(t *testing.T) {
 	if len(d.Deck.Slides[0].Shapes) != n || sh.X != 360 {
 		t.Fatal("shape shortcut ran inside input")
 	}
-	if err := tt.Click("Slides"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	chooseTitleAction(t, tt, "Slides")
 	if d.inline != nil || sh.Text != "accepted" {
 		t.Fatalf("blur lost text: %q", sh.Text)
 	}
