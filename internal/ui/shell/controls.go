@@ -75,8 +75,7 @@ func (a *App) viewMenu(m *ui.Menu, d *TabDoc) {
 	if d.hasOutline() {
 		m.Separator()
 		if m.Item("Document Navigation").Chosen() {
-			a.showSidebar, a.outlineOpen, a.searchOpen = true, true, false
-			a.fileFilter = ""
+			a.showOutlineSidebar()
 		}
 	}
 	if m.Item("Command Palette…").Shortcut(ui.Cmd, ui.KeyK).Chosen() {
@@ -120,31 +119,18 @@ func (a *App) slideMenuItem(m *ui.Menu, d *TabDoc) {
 	}
 }
 
-// Every shortcut on the title bar is also reachable here in narrow windows.
+// Non-Markdown documents also expose their title bar shortcuts in More.
 func (a *App) moreMenu(m *ui.Menu, d *TabDoc) {
 	tools := func(label string) {
 		if m.Item(label).Checked(d.tools).Chosen() {
 			d.toggleTools()
 		}
 	}
-	if d.hasWordCount() && m.Item("Word Count").Chosen() {
-		a.wordCountOpen, a.outlinePopoverOpen = true, false
-	}
 	switch d.Kind {
-	case KindMarkdown:
-		if m.Item("Outline").Chosen() {
-			a.outlinePopoverOpen, a.wordCountOpen = true, false
-		}
-		m.Separator()
-		for i, label := range []string{"Live", "Source", "Split"} {
-			if m.Item(label).Checked(d.MDMode == i).Chosen() {
-				d.MDMode = i
-			}
-		}
-		if m.Item("Focus Mode").Checked(d.FocusMode).Chosen() {
-			d.FocusMode = !d.FocusMode
-		}
 	case KindWord, KindExcel:
+		if d.Kind == KindWord && m.Item("Word Count").Chosen() {
+			a.wordCountOpen = true
+		}
 		tools(d.toolLabel())
 		if d.delimited() && m.Item("Save as XLSX…").Chosen() {
 			a.SaveActive(true)
