@@ -17,6 +17,7 @@ const (
 	iconChevron
 	iconSidebar
 	iconEllipsis
+	iconPinOutline
 )
 
 func sidebarIcon(c *ui.Context, icon sidebarGlyph, ink ui.Color) {
@@ -71,6 +72,11 @@ func sidebarIcon(c *ui.Context, icon sidebarGlyph, ink ui.Color) {
 		case iconBack:
 			p.StrokePolyline([][2]float32{{x + 7, y + 2}, {x + 2, y + 7}, {x + 7, y + 12}}, 1.2, ink)
 			p.Line(x+2, y+7, x+13, y+7, 1.2, ink)
+		case iconPinOutline:
+			p.Fill(r, ink, 7)
+			paper := p.Theme().Background
+			p.StrokePolyline([][2]float32{{x + 7, y + 3}, {x + 3, y + 7}, {x + 7, y + 11}}, 1.6, paper)
+			p.Line(x+3, y+7, x+11, y+7, 1.6, paper)
 		case iconSearch:
 			p.Stroke(ui.Rect{X: x + .5, Y: y + .5, W: 9.5, H: 9.5}, ink, 5, 1.2)
 			p.StrokePolyline([][2]float32{{x + 8.5, y + 8.5}, {x + 13, y + 13}}, 1.2, ink)

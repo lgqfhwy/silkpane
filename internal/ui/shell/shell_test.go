@@ -1221,8 +1221,11 @@ func TestDocumentChromeByFormat(t *testing.T) {
 			if _, ok := tt.Find("Word Count"); ok != wantCount {
 				t.Fatalf("Word Count visible=%v for %s", ok, kind.Badge())
 			}
-			if _, ok := tt.Find("More"); !ok {
-				t.Fatalf("missing More for %s", kind.Badge())
+			if _, more := tt.Find("More"); more == calm {
+				t.Fatalf("More visible=%v for %s", more, kind.Badge())
+			}
+			if _, outline := tt.Find("Outline"); outline != calm {
+				t.Fatalf("Outline button visible=%v for %s", outline, kind.Badge())
 			}
 			if tt.HasText("Commands") {
 				t.Fatal("Commands appeared on titlebar hover")
