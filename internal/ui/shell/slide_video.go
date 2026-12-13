@@ -47,11 +47,22 @@ func (a *App) slideVideos(c *ui.Context, stage ui.Element, d *TabDoc, s *ppt.Sli
 }
 
 func (a *App) openSlideVideo(c *ui.Context, d *TabDoc, part string) {
+	// Reuse a single preview per deck so visiting several slides doesn't
+	// retain the decompressed bytes of every clip.
+	slot := len(a.tabs)
 	for i, tab := range a.tabs {
-		if v := tab.video; v != nil && v.clip != nil && v.clip.parent == d.ID && v.clip.part == part {
-			a.activeIdx = i
-			c.Invalidate()
-			return
+		if v := tab.video; v != nil && v.clip != nil && v.clip.parent == d.ID {
+			if v.clip.part == part && v.err == nil {
+				if v.player != nil {
+					v.player.Play()
+				}
+				a.activeIdx = i
+				c.Invalidate()
+				return
+			}
+			tab.Close()
+			slot = i
+			break
 		}
 	}
 	// Read from an immutable snapshot off the UI thread. A buffered result
@@ -65,8 +76,12 @@ func (a *App) openSlideVideo(c *ui.Context, d *TabDoc, part string) {
 	}()
 	clip := &slideClip{parent: d.ID, part: part, ready: ready}
 	tab := &TabDoc{ID: a.allocID(), Kind: KindVideo, Title: path.Base(part), video: &videoView{clip: clip}}
-	a.tabs = append(a.tabs, tab)
-	a.activeIdx = len(a.tabs) - 1
+	if slot == len(a.tabs) {
+		a.tabs = append(a.tabs, tab)
+	} else {
+		a.tabs[slot] = tab
+	}
+	a.activeIdx = slot
 	c.Invalidate()
 }
 

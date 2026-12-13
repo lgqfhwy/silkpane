@@ -485,7 +485,7 @@ func (d *Deck) PasteShape(i int, sh *Shape) *Shape {
 	cp.copied = true
 	// A pasted picture may come from a different deck with identical media filenames.
 	if cp.Kind == ShapeImage {
-		if sh.source == nil || (sh.source.slide.pkg != d.Pkg && sh.source.slide.pkg != d.original) {
+		if sh.source == nil || sh.source.slide == nil || (sh.source.slide.pkg != d.Pkg && sh.source.slide.pkg != d.original) {
 			cp.VideoPart = ""
 		}
 		data := d.liveImage(sh.ImagePart)

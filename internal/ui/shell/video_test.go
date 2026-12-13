@@ -22,12 +22,12 @@ func (testFrames) Duration() time.Duration { return time.Minute }
 
 func TestVideoTab(t *testing.T) {
 	dir := t.TempDir()
-	for _, ext := range []string{"MP4", "m4v", "mov", "mkv", "webm", "avi", "3gp", "mpg", "wmv", "mts"} {
+	for _, ext := range []string{"MP4", "m4v", "mov", "mkv", "webm", "avi", "3gp", "mpg", "wmv", "m2ts"} {
 		if DetectKind("film."+ext) != KindVideo {
 			t.Fatal(ext)
 		}
 	}
-	if DetectKind("index.ts") != KindCode || DetectKind("index.tsx") != KindCode {
+	if DetectKind("index.ts") != KindCode || DetectKind("index.tsx") != KindCode || DetectKind("index.mts") != KindCode {
 		t.Fatal("stole TypeScript")
 	}
 	path := workspaceFixture(t, dir, "a test.MP4", "original")
@@ -68,6 +68,14 @@ func TestVideoTab(t *testing.T) {
 	if p.Position() >= time.Second {
 		t.Fatal("back", p.Position())
 	}
+	sidebarClick(t, tt, "Position")
+	if p.Position() < 28*time.Second || p.Position() > 32*time.Second {
+		t.Fatal("seek slider", p.Position())
+	}
+	sidebarClick(t, tt, "Volume")
+	if p.Volume() < .45 || p.Volume() > .55 {
+		t.Fatal("volume slider", p.Volume())
+	}
 	sidebarClick(t, tt, "Mute")
 	sidebarClick(t, tt, "Playback speed")
 	sidebarClick(t, tt, "Full screen")
@@ -82,9 +90,25 @@ func TestVideoTab(t *testing.T) {
 	if !p.Playing() {
 		t.Fatal("didn't resume")
 	}
+	tt.Move(450, 250)
+	tt.Advance(3 * time.Second)
+	tt.Frame()
+	if _, ok := tt.Find("Pause"); ok {
+		t.Fatal("controls didn't hide")
+	}
+	tt.Move(400, 250)
+	tt.Frame()
+	if _, ok := tt.Find("Pause"); !ok {
+		t.Fatal("moving the pointer didn't reveal the controls")
+	}
+	tt.ClickAt(450, 250)
+	tt.ClickAt(450, 250)
+	if !d.Presenting {
+		t.Fatal("double click didn't enter full screen")
+	}
 	a.NewBlank(KindCode)
 	tt.Frame()
-	if p.Playing() {
+	if p.Playing() || d.Presenting {
 		t.Fatal("hidden tab still playing")
 	}
 	a.OpenPath(path)
@@ -171,6 +195,15 @@ func TestSlideVideoPreview(t *testing.T) {
 			t.Fatal("invalid slide preview")
 		}
 		awaitSidebar(t, tt, func() bool { return v.video.err != nil })
+		a.activeIdx = 0
+		sh.VideoPart = "ppt/media/next.mp4"
+		tt.Frame()
+		tt.Frame()
+		sidebarClick(t, tt, "Play next.mp4")
+		if len(a.tabs) != 2 || v.video != nil || a.activeDoc().Title != "next.mp4" {
+			t.Fatal("expected one preview per deck")
+		}
+		sh.VideoPart = "ppt/media/missing.mp4"
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
 		if a.activeDoc() != d || d.Presenting != present || len(a.tabs) != 1 {
