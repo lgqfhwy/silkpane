@@ -28,6 +28,7 @@ type markdownImages struct {
 	pixels    int64
 	version   uint64
 	lines     map[string]string
+	preview   *markdownVideo
 }
 
 func (a *App) markdownImages(d *TabDoc) *markdownImages {
@@ -42,17 +43,26 @@ func (a *App) markdownImages(d *TabDoc) *markdownImages {
 	m := d.mdImages
 	if m == nil || m.dir != dir || m.root != root {
 		if m != nil {
-			m.cancel()
+			m.close()
 		}
 		m = &markdownImages{root: root, dir: dir, lines: make(map[string]string)}
 		m.ctx, m.cancel = context.WithCancel(context.Background())
 		m.options.WrapCode = true
 		if dir != "" {
 			m.options.LoadImage = m.load
+			m.options.Block = func(c *ui.Context, md *parser.Document, i int) bool {
+				dest := standaloneImage(md, i)
+				if rel := m.videoPath(dest); rel != "" {
+					m.videoBlock(c, i, rel, a.OpenPath)
+					return true
+				}
+				return false
+			}
 		}
 		d.mdImages = m
 	}
 	if v := d.Editor.Buffer.Version(); v != m.version {
+		m.stopVideo()
 		clear(m.lines)
 		m.version = v
 	}
@@ -61,9 +71,13 @@ func (a *App) markdownImages(d *TabDoc) *markdownImages {
 
 // Resolve only relative URLs. os.Root also checks the final symlink targets.
 func (m *markdownImages) localPath(dest string) (string, error) {
+	return m.relativePath(dest, pictureExtensions)
+}
+
+func (m *markdownImages) relativePath(dest string, extensions []string) (string, error) {
 	u, err := url.Parse(dest)
 	if m.dir == "" || err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" ||
-		strings.HasPrefix(u.Path, "/") || strings.ContainsAny(u.Path, ":\\\x00") || !slices.Contains(pictureExtensions, pictureExt(u.Path)) {
+		strings.HasPrefix(u.Path, "/") || strings.ContainsAny(u.Path, ":\\\x00") || !slices.Contains(extensions, pictureExt(u.Path)) {
 		return "", os.ErrNotExist
 	}
 	path := filepath.Join(m.dir, filepath.FromSlash(u.Path))
@@ -111,16 +125,28 @@ func (m *markdownImages) destination(line string) string {
 	}
 	var dest string
 	d := parser.Parse(line)
-	if d.Len() == 2 && d.Block(1).Kind == parser.Paragraph {
-		if in := d.Inlines(1); len(in) > 0 && in[0].Kind == parser.Image && in[0].Next == len(in) {
-			dest = in[0].Dest
-		}
+	if d.Len() == 2 {
+		dest = standaloneImage(d, 1)
 	}
 	m.lines[line] = dest
 	return dest
 }
 
+func standaloneImage(d *parser.Document, i int) string {
+	if d.Block(i).Kind == parser.Paragraph {
+		if in := d.Inlines(i); len(in) > 0 && in[0].Kind == parser.Image && in[0].Next == len(in) {
+			return in[0].Dest
+		}
+	}
+	return ""
+}
+
 func (m *markdownImages) block(i int, line, dest string, open func(string)) editor.Block {
+	if rel := m.videoPath(dest); rel != "" {
+		return editor.Block{Line: i, Height: 40, Label: "Inline video", Interactive: true, Content: func(c *ui.Context, e ui.Element, _ editor.Block) {
+			e.Children(func() { m.videoBlock(c, i, rel, open) })
+		}}
+	}
 	return editor.Block{Line: i, Height: 32, Label: "Inline image", Interactive: true, Content: func(c *ui.Context, e ui.Element, _ editor.Block) {
 		e.Children(func() {
 			// Let the surrounding button own clicks instead of the nested
