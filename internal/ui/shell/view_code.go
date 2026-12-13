@@ -2,6 +2,7 @@ package shell
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -11,14 +12,17 @@ import (
 	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
-func (d *TabDoc) configureCode(lang *editor.Language, readOnly bool) {
-	d.Kind = KindCode
-	d.CodeLang = lang.Name
-	d.CodeReadOnly = readOnly
+func (d *TabDoc) configureCode() {
+	if d.Kind != KindHTML {
+		d.Kind = KindCode
+	}
+	if lang := d.Editor.Buffer.Language(); lang != nil {
+		d.CodeLang = lang.Name
+	}
 	d.SoftWrap = false
 	st := d.Editor
 	st.Label = "Source code"
-	st.ReadOnly = readOnly
+
 	st.SoftWrap = d.SoftWrap
 	st.LineNumbers = editor.LineNumbersOn
 	st.Indent = editor.IndentDetect
@@ -27,6 +31,9 @@ func (d *TabDoc) configureCode(lang *editor.Language, readOnly bool) {
 
 // DisplayBadge identifies code tabs by their language, including shebang-only scripts.
 func (d *TabDoc) DisplayBadge() string {
+	if d.Kind == KindExcel && d.delimited() {
+		return strings.ToUpper(strings.TrimPrefix(filepath.Ext(d.filename()), "."))
+	}
 	if d.Kind != KindCode {
 		return d.Kind.Badge()
 	}
@@ -70,75 +77,41 @@ func (a *App) renderCodeView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 		doc.Dirty = st.Buffer.Modified()
 		doc.codeDirtyV = ver
 	}
-	focusEditor := false
-	width, _ := c.Size()
-	if a.showSidebar {
-		width -= a.sidebarWidth
-	}
-	ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(2).AlignItems(ui.Center).
-		BorderWidth(0, 0, 1, 0).BorderColor(pal.Border).Children(func() {
-		ui.Text(c, doc.CodeLang).FontSize(11).Bold().TextColor(pal.Accent).SingleLine()
-		button := func(key, label, tip string, pressed *bool) bool {
-			b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).Padding(3, 6).Radius(4)
-			if pressed != nil {
-				b.Role(ui.RoleToggleButton).Checked(*pressed)
+	st.Theme = syntaxTheme(c, pal)
+	st.Font = ui.Font{Size: 14}
+	st.LineHeight = 1.6
+
+	ui.Column(c).FillWidth().Grow(1).Height(0).Padding(10, 12, 0, 0).Children(func() {
+		view := editor.View(c.Key(doc.ID), st).Grow(1).Height(0).FillWidth().AutoFocus()
+		ui.Row(c.Key("position")).FillWidth().Height(24).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+			pos := st.CursorPos()
+			snap := st.Buffer.Snapshot()
+			start := snap.LineStart(pos.Line)
+			col := 1
+			snap.Chunks(start, start+pos.Col, func(chunk string) bool { col += utf8.RuneCountInString(chunk); return true })
+			if quiet(c, pal, "Go to Line ("+ui.ShortcutText(ui.Cmd, ui.KeyG)+")", fmt.Sprintf("Ln %d, Col %d", pos.Line+1, col), false).Clicked() {
+				st.Run(editor.GoToLine)
 			}
-			if (pressed != nil && *pressed) || b.Hovered() {
-				b.Background(pal.Surface)
-			}
-			b.Children(func() {
-				ui.Text(c, label).FontSize(11.5).TextColor(pal.TextMuted).SingleLine()
-			})
-			return b.Clicked()
-		}
-		mode, tip := "Read-Only", "Enable editing"
-		if !doc.CodeReadOnly {
-			mode, tip = "Editing", "Switch to read-only"
-		}
-		editing := !doc.CodeReadOnly
-		if button("mode", mode, tip, &editing) {
-			doc.CodeReadOnly = !doc.CodeReadOnly
-			st.ReadOnly = doc.CodeReadOnly
-			focusEditor = true
-		}
-		if button("wrap", "Soft Wrap", "Wrap long lines", &doc.SoftWrap) {
-			doc.SoftWrap = !doc.SoftWrap
-			st.SoftWrap = doc.SoftWrap
-		}
-		find := "Find (" + ui.ShortcutText(ui.Cmd, ui.KeyF) + ")"
-		goTo := "Go to Line (" + ui.ShortcutText(ui.Cmd, ui.KeyG) + ")"
-		findLabel, goToLabel := find, goTo
-		if width < 670 {
-			findLabel, goToLabel = "Find", "Go to Line"
-		}
-		if button("find", findLabel, find, nil) {
-			st.Run(editor.Find)
-		}
-		if button("goto", goToLabel, goTo, nil) {
-			st.Run(editor.GoToLine)
-		}
-		if button("copy", "Copy", "Copy the selection or current line", nil) {
-			st.Run(editor.Copy)
-		}
-		ui.Box(c).Grow(1)
-		pos := st.CursorPos()
-		snap := st.Buffer.Snapshot()
-		start := snap.LineStart(pos.Line)
-		col := 1
-		snap.Chunks(start, start+pos.Col, func(chunk string) bool {
-			col += utf8.RuneCountInString(chunk)
-			return true
 		})
-		location := fmt.Sprintf("Ln %d, Col %d", pos.Line+1, col)
-		detail := location + " · Auto indent · " + doc.Encoding
-		label := detail
-		if width < 590 {
-			label = location
+		if doc.focusEditor {
+			view.Focus()
+			doc.focusEditor = false
 		}
-		ui.Text(c, label).FontSize(11).TextColor(pal.TextMuted).Tooltip(detail).SingleLine()
 	})
-	view := editor.View(c.Key(doc.ID), doc.Editor).Grow(1).FillWidth().AutoFocus()
-	if focusEditor {
-		view.Focus()
-	}
+}
+
+func syntaxTheme(c *ui.Context, p theme.Palette) *editor.Theme {
+	t := editor.DefaultTheme(c.Theme())
+	t.Background = p.PaperBg
+	t.Text = p.Text
+	t.ActiveLine = p.HeaderBg
+	t.IndentGuide = p.GridLine
+	t.LineNumber = ui.RGB(116, 124, 136)
+	t.Tokens[editor.TokenKeyword].Color = ui.RGB(126, 66, 142)
+	t.Tokens[editor.TokenString].Color = ui.RGB(36, 104, 85)
+	t.Tokens[editor.TokenFunction].Color = ui.RGB(43, 84, 151)
+	t.Tokens[editor.TokenComment].Color = ui.RGB(103, 115, 128)
+	t.Tokens[editor.TokenOperator].Color = p.TextMuted
+	t.Tokens[editor.TokenNumber].Color = ui.RGB(156, 78, 33)
+	return t
 }

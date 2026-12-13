@@ -38,3 +38,5 @@ func (*pdfHost) focusPDF(*mygo.Window)                  {}
 const supportsNativePDFHost = false
 
 func (*App) renderNativePDFView(*ui.Context) {}
+
+func (*pdfHost) goPage(int) {}

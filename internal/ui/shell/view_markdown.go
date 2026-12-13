@@ -33,14 +33,25 @@ func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) 
 		st.NoActiveLine = true
 		st.NoIndentGuides = true
 		st.NoFolding = true
-		st.Font = ui.Font{Family: c.Theme().Font, Size: 15.5}
-		st.LineHeight = 1.75
+		st.Font = ui.Font{Family: "sans-serif", Size: bodySize}
+		st.LineHeight = leading
 		st.Theme = typoraEditorTheme(c.Theme(), pal)
 
-		rs, blocks := buildTyporaLivePreview(st, pal)
+		rs, blocks := buildTyporaLivePreview(st, pal, a.markdownImages(doc), a.OpenPath)
 		st.SetReplacements(rs)
 		st.SetBlocks(blocks)
-		st.SetLineStyles(buildMarkdownLineStyles(st, doc.FocusMode))
+		st.SetLineStyles(buildMarkdownLineStyles(st))
+		st.LineBackgrounds = nil
+		if doc.FocusMode {
+			start, end := st.CursorPos().Line, st.CursorPos().Line
+			for start > 0 && strings.TrimSpace(st.Buffer.Line(start-1)) != "" {
+				start--
+			}
+			for end+1 < st.Buffer.LineCount() && strings.TrimSpace(st.Buffer.Line(end+1)) != "" {
+				end++
+			}
+			st.LineBackgrounds = []editor.LineBackground{{First: start, Last: end, Color: pal.Accent.Alpha(.055)}}
+		}
 	} else {
 		st.LineNumbers = editor.LineNumbersOn
 		st.NoActiveLine = false
@@ -48,7 +59,8 @@ func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) 
 		st.NoFolding = false
 		st.Font = ui.Font{Size: 13.5}
 		st.LineHeight = 1.6
-		st.Theme = nil
+		st.Theme = syntaxTheme(c, pal)
+		st.LineBackgrounds = nil
 
 		st.SetReplacements(nil)
 		st.SetBlocks(nil)
@@ -65,15 +77,13 @@ func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) 
 				editor.View(c.Key(doc.ID), st).Grow(1).FillWidth()
 			})
 			ui.Scroll(c.Key("md-preview")).Grow(1).Width(0).FillHeight().Padding(24, 36).Children(func() {
-				uimarkdown.View(c, st.Buffer.String(), &uimarkdown.Options{
-					WrapCode: true,
-				}).FillWidth()
+				uimarkdown.View(c.Key(doc.ID), st.Buffer.String(), &a.markdownImages(doc).options).FillWidth()
 			})
 		})
 	}
 }
 
-func buildTyporaLivePreview(st *editor.State, pal theme.Palette) ([]editor.Replacement, []editor.Block) {
+func buildTyporaLivePreview(st *editor.State, pal theme.Palette, images *markdownImages, open func(string)) ([]editor.Replacement, []editor.Block) {
 	b := st.Buffer
 	carets := map[int]bool{}
 	for _, s := range st.Selections() {
@@ -84,14 +94,18 @@ func buildTyporaLivePreview(st *editor.State, pal theme.Palette) ([]editor.Repla
 
 	var out []editor.Replacement
 	var blocks []editor.Block
-	fenced := false
+	var fence string
 	for i := 0; i < b.LineCount(); i++ {
 		line := b.Line(i)
-		if strings.HasPrefix(strings.TrimSpace(line), "```") {
-			fenced = !fenced
+		trimmed := strings.TrimSpace(line)
+		if fence != "" {
+			if strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, fence[:1]) == "" {
+				fence = ""
+			}
 			continue
 		}
-		if fenced {
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			fence = trimmed[:len(trimmed)-len(strings.TrimLeft(trimmed, trimmed[:1]))]
 			continue
 		}
 		start := b.Offset(editor.Pos{Line: i})
@@ -116,6 +130,13 @@ func buildTyporaLivePreview(st *editor.State, pal theme.Palette) ([]editor.Repla
 		}
 		if carets[i] {
 			continue
+		}
+		if strings.HasPrefix(trimmed, "![") && !strings.HasPrefix(line, "    ") && !strings.HasPrefix(line, "\t") {
+			if dest := images.destination(trimmed); dest != "" {
+				out = append(out, editor.Replacement{Start: start, End: start + len(line)})
+				blocks = append(blocks, images.block(i, trimmed, dest, open))
+				continue
+			}
 		}
 		if m := reMDHeading.FindStringIndex(line); m != nil {
 			out = append(out, editor.Replacement{Start: start, End: start + m[1]})
@@ -222,7 +243,7 @@ func mdTableBlock(b *editor.Buffer, first, last int, pal theme.Palette) editor.B
 	}
 }
 
-func buildMarkdownLineStyles(st *editor.State, focusMode bool) []editor.LineStyle {
+func buildMarkdownLineStyles(st *editor.State) []editor.LineStyle {
 	b := st.Buffer
 	var out []editor.LineStyle
 	fenced := false
@@ -234,15 +255,12 @@ func buildMarkdownLineStyles(st *editor.State, focusMode bool) []editor.LineStyl
 		if !fenced {
 			if m := reMDHeading.FindString(line); m != "" {
 				lvl := len(m) - 1
-				sz := float32(30 - 3*lvl)
-				if sz < 16 {
-					sz = 16
-				}
+				sz := headingSizes[lvl-1]
 				out = append(out, editor.LineStyle{Line: i, Font: ui.Font{Size: sz, Weight: 700}, LineHeight: 1.5})
 			}
 		}
 	}
-	_ = focusMode
+
 	return out
 }
 

@@ -57,7 +57,7 @@ func (a *App) pickWordImage(d *TabDoc) {
 				err = d.InsertWordImage(paths[0], data)
 			}
 			if err != nil {
-				a.statusNote = err.Error()
+				a.fail(err.Error())
 			}
 		})
 	}()
@@ -81,14 +81,6 @@ func (a *App) wordToolbar(c *ui.Context, d *TabDoc, pal theme.Palette) {
 	}
 	divider := func() { ui.Box(c).Width(1).Height(15).Shrink(0).Background(pal.Border).Margin(0, 2) }
 	strip(c, pal, pal.HeaderBg, func() {
-		mode := 0
-		if d.WordPageMode {
-			mode = 1
-		}
-		if ui.Segmented(c.Key("word-view"), &mode, "Flow", "A4 Page").Shrink(0).Changed() {
-			d.WordPageMode = mode == 1
-		}
-		divider()
 		button("↶", "Undo", false, rt.Undo)
 		button("↷", "Redo", false, rt.Redo)
 		divider()
@@ -206,7 +198,7 @@ func wordLink(c *ui.Context, d *TabDoc) {
 						if s == "Remove Link" {
 							url = ""
 						}
-						d.wordFocus = true
+						d.focusEditor = true
 						d.WordRT.SetLink(url)
 						d.wordChanged()
 						open = false

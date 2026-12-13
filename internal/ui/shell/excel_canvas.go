@@ -200,6 +200,24 @@ func (d *TabDoc) excelGrid(c *ui.Context, pal theme.Palette, keys bool) {
 		px, py, over := canvas.PointerPosition()
 		vx, vy := px-x.scroll, py-y.scroll
 		col, row := x.hit(vx), y.hit(vy)
+		if vy < y.header && vx >= x.header || vx < x.header && vy >= y.header {
+			canvas.ContextMenu(func(m *ui.Menu) {
+				action := func(label, key string) {
+					if m.Item(label).Chosen() {
+						d.finishCell(true)
+						d.selectCell(row, col, false)
+						d.excelAction(c, key)
+					}
+				}
+				if vy < y.header {
+					action("Insert column", "+Col")
+					action("Delete column", "−Col")
+				} else {
+					action("Insert row", "+Row")
+					action("Delete row", "−Row")
+				}
+			})
+		}
 		selection := d.visualRange()
 		edge := func(a gridAxis, i int) float32 { return a.start(i) + a.pos[i+1] - a.pos[i] }
 		onHandle := absGrid(vx-edge(x, selection.C2)) <= 5 && absGrid(vy-edge(y, selection.R2)) <= 5 && vx >= x.header && vy >= y.header

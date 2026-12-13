@@ -82,6 +82,7 @@ func (a *App) renderPDFBitmapCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 		}
 		curY += h + pageGap
 	}
+	doc.pageOffsets = pageY
 	totalH := curY + 28
 
 	ui.ScrollBoth(c.Key("pdf-scroll")).TrackScroll(&doc.PDFScroll).Grow(1).FillWidth().Children(func() {

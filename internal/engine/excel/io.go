@@ -39,6 +39,7 @@ func openXLSXPackage(pkg *ooxml.Package, path string) (*Workbook, error) {
 	wb := NewWorkbook()
 	wb.Sheets = nil
 	wb.Pkg = pkg
+	wb.OtherSheets = len(bookSheets(pkg)) > len(sheetSpecs)
 	wb.Path = path
 	if raw, err := pkg.ReadPart("xl/styles.xml"); err == nil {
 		if err = wb.loadStyles(raw); err != nil {
@@ -47,6 +48,7 @@ func openXLSXPackage(pkg *ooxml.Package, path string) (*Workbook, error) {
 	}
 	for _, spec := range sheetSpecs {
 		sh := newSheet(spec.name)
+		sh.Hidden = spec.hidden
 		sh.Part, sh.relID, sh.sheetID = spec.part, spec.rid, spec.id
 		wb.Sheets = append(wb.Sheets, sh)
 	}
@@ -70,10 +72,11 @@ func openXLSXPackage(pkg *ooxml.Package, path string) (*Workbook, error) {
 }
 
 type sheetSpec struct {
-	rid  string
-	id   int
-	name string
-	part string
+	hidden bool
+	rid    string
+	id     int
+	name   string
+	part   string
 }
 
 func parseSharedStrings(pkg *ooxml.Package) []string {
@@ -178,7 +181,7 @@ func parseWorkbookSheets(pkg *ooxml.Package) []sheetSpec {
 				if !strings.HasPrefix(target, "xl/") {
 					target = "xl/" + strings.TrimPrefix(target, "../")
 				}
-				specs = append(specs, sheetSpec{name: name, part: target, rid: rid, id: atoi(attr(se, "sheetId"))})
+				specs = append(specs, sheetSpec{hidden: attr(se, "state") == "hidden" || attr(se, "state") == "veryHidden", name: name, part: target, rid: rid, id: atoi(attr(se, "sheetId"))})
 			}
 		}
 	}
@@ -269,6 +272,8 @@ func parseWorksheetXML(wb *Workbook, sheetIdx int, raw []byte, shared []string) 
 						sheet.colWidths[c] = px
 					}
 				}
+			case "drawing":
+				sheet.HasDrawing = true
 			case "row":
 				curCol = 0
 				for _, a := range t.Attr {
@@ -618,6 +623,23 @@ func OpenCSV(path string) (*Workbook, error) {
 		for c, val := range rec {
 			if val != "" {
 				wb.SetLiteralFast(0, r, c, val)
+				if r < 100 && c < MaxCols {
+					// Approximate display width using a wider advance for CJK text.
+					width := float32(20)
+					for _, ch := range val {
+						width += 7
+						if ch >= 0x2e80 {
+							width += 7
+						}
+						if width >= 320 {
+							break
+						}
+					}
+					sh := wb.Sheets[0]
+					if width > sh.ColWidth(c) {
+						sh.SetColWidth(c, min(320, width))
+					}
+				}
 			}
 		}
 		return true
