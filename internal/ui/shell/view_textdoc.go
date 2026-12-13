@@ -3,71 +3,12 @@ package shell
 import (
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/lgqfhwy/silkpane/internal/core/highlight"
 	"github.com/lgqfhwy/silkpane/internal/theme"
 )
-
-// --- TXT / LOG View (Normal Editor + 120fps mmap SWAR Virtual Canvas for GB-scale files) ---
-
-func (a *App) renderTXTView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
-	if doc.LargeText != nil {
-		a.renderLargeTextCanvas(c, doc, pal)
-		return
-	}
-	if doc.Editor == nil {
-		return
-	}
-	st := doc.Editor
-	st.SoftWrap = doc.SoftWrap
-	st.NoActiveLine, st.NoFolding, st.NoIndentGuides = true, true, true
-	st.LineNumbers = editor.LineNumbersOff
-	if doc.lines {
-		st.LineNumbers = editor.LineNumbersOn
-	}
-	st.Font = ui.Font{Family: "sans-serif", Size: bodySize}
-	st.LineHeight = leading
-	if doc.mono {
-		st.Font.Family = "monospace"
-	}
-	st.Theme = syntaxTheme(c, pal)
-	if doc.Editor.Buffer.Version() > 0 && doc.Editor.Buffer.Modified() {
-		doc.Dirty = true
-	}
-	if doc.logView {
-		st.FitContent = false
-		st.Font.Size = 13.5
-		st.LineHeight = 1.65
-		highlightLog(st, pal)
-		editor.View(c.Key(doc.ID), st).Grow(1).FillWidth().AutoFocus()
-		return
-	}
-	centeredEditor(c.Key(pageScrollKey{"txt-scroll", doc.ID}), doc, pal)
-}
-
-func highlightLog(st *editor.State, p theme.Palette) {
-	st.LineBackgrounds = st.LineBackgrounds[:0]
-	first, last := st.VisibleLines()
-	for i := max(0, first-1); i < min(last+2, st.Buffer.LineCount()); i++ {
-		line := st.Buffer.Line(i)
-		if color, ok := logColor(line, p); ok {
-			st.LineBackgrounds = append(st.LineBackgrounds, editor.LineBackground{First: i, Last: i, Color: color})
-		}
-	}
-}
-
-func logColor(line string, p theme.Palette) (ui.Color, bool) {
-	if strings.Contains(line, "ERROR") || strings.Contains(line, "FATAL") {
-		return p.Danger.Alpha(.055), true
-	}
-	if strings.Contains(line, "WARN") {
-		return ui.RGBA(222, 155, 50, .07), true
-	}
-	return ui.Color{}, false
-}
 
 type pageScrollKey struct {
 	view string
@@ -91,7 +32,7 @@ func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 	const gutterW float32 = 72
 	idx := doc.LargeText
 	totalH := float32(idx.LineCount())*rowH + 40
-	lang := highlight.Detect(doc.Path)
+	lang := doc.largeSyntax
 	if !a.palette.Open && !a.filterFocused {
 		if c.Shortcut(ui.Cmd, ui.KeyF) {
 			doc.jumpToLine = false
@@ -117,10 +58,6 @@ func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 					line := idx.PreviewLine(i, 300)
 					if len(doc.FindHits) > 0 && i == doc.FindHits[doc.hit] {
 						p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: rowH}, pal.AccentSoft, 0)
-					} else if doc.logView {
-						if color, ok := logColor(line, pal); ok {
-							p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: rowH}, color, 0)
-						}
 					}
 					p.Glyphs(ui.Shape(fmt.Sprintf("%7d", i+1), ui.Font{Size: 12, Family: "monospace"}), r.X+8, y+16, pal.TextMuted)
 
@@ -142,8 +79,8 @@ func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 			if canvas.Clicked() {
 				_, y, _ := canvas.PointerPosition()
 				if i := int(y / rowH); i >= 0 && i < idx.LineCount() {
-					doc.logLine = idx.Line(i)
-					doc.logExpanded = true
+					doc.expandedLine = idx.Line(i)
+					doc.lineExpanded = true
 				}
 			}
 		})
@@ -171,7 +108,7 @@ func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 				}
 				if inp.Changed() {
 					doc.FindHits = nil
-					doc.logSearch = ""
+					doc.lastSearch = ""
 				}
 				prev := !doc.jumpToLine && (quiet(c, pal, "Previous match", "↑", false).Clicked() || inp.Submitted() && c.Modifiers()&ui.Shift != 0)
 				next := !doc.jumpToLine && quiet(c, pal, "Next match", "↓", false).Clicked()
@@ -186,10 +123,10 @@ func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 							c.Toast("Enter a valid line number")
 						}
 					} else {
-						if doc.logSearch != doc.FindQuery {
+						if doc.lastSearch != doc.FindQuery {
 							doc.FindHits = idx.Search(doc.FindQuery, 201)
 							doc.hit = 0
-							doc.logSearch = doc.FindQuery
+							doc.lastSearch = doc.FindQuery
 						} else if n := min(200, len(doc.FindHits)); n > 0 {
 							if prev {
 								doc.hit = (doc.hit + n - 1) % n
@@ -202,7 +139,7 @@ func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 						}
 					}
 				}
-				if doc.logSearch != "" && !doc.jumpToLine {
+				if doc.lastSearch != "" && !doc.jumpToLine {
 					label := "No matches"
 					if n := len(doc.FindHits); n > 0 {
 						label = fmt.Sprintf("%d / %d", doc.hit+1, n)
@@ -217,23 +154,23 @@ func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 				}
 			})
 		}
-		if doc.logExpanded {
-			ui.Modal(c.Key("log-row"), &doc.logExpanded, func() {
+		if doc.lineExpanded {
+			ui.Modal(c.Key("large-row"), &doc.lineExpanded, func() {
 				w, h := c.Size()
 				ui.Column(c).Width(min(760, w-90)).Gap(10).Children(func() {
-					ui.Scroll(c.Key("log-content")).FillWidth().MaxHeight(h - 180).Children(func() { ui.Text(c, doc.logLine).Selectable().Font("monospace").FontSize(14) })
+					ui.Scroll(c.Key("large-content")).FillWidth().MaxHeight(h - 180).Children(func() { ui.Text(c, doc.expandedLine).Selectable().Font("monospace").FontSize(14) })
 					ui.Row(c).Gap(10).Children(func() {
 						if ui.Button(c, "Copy line").Clicked() {
-							c.WriteClipboard(doc.logLine)
+							c.WriteClipboard(doc.expandedLine)
 						}
 						if ui.Button(c, "Done").Clicked() {
-							doc.logExpanded = false
+							doc.lineExpanded = false
 						}
 					})
 				})
 			})
-			if !doc.logExpanded {
-				doc.logLine = ""
+			if !doc.lineExpanded {
+				doc.expandedLine = ""
 			}
 		}
 	})

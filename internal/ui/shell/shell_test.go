@@ -53,7 +53,7 @@ func TestFullUIAllViews(t *testing.T) {
 	checkSidebar()
 	for _, kind := range []shell.DocKind{
 		shell.KindMarkdown, shell.KindWord, shell.KindExcel, shell.KindPPT,
-		shell.KindTXT, shell.KindJSON, shell.KindHTML, shell.KindCode,
+		shell.KindCode,
 	} {
 		app.NewSample(kind)
 		checkSidebar()
@@ -254,26 +254,19 @@ func TestGenerateVisualAudit(t *testing.T) {
 		saveShot(tt, "05_pdf.png")
 	}
 
-	// 6. JSON
-	app.NewSample(shell.KindJSON)
-	if err := app.SaveActiveTo(filepath.Join(fileDir, "sample.json")); err != nil {
-		t.Fatalf("save json: %v", err)
+	// Inspect plain text and syntax highlighting in the same editor.
+	for _, sample := range []struct{ name, src, shot string }{
+		{"sample.json", `[{"format":"Word"},{"format":"Excel"}]`, "06_json.png"},
+		{"sample.html", "<!doctype html>\n<h1>Reading list</h1>", "07_html.png"},
+		{"sample.txt", "Notes from our last meeting", "08_txt.png"},
+	} {
+		path := filepath.Join(fileDir, sample.name)
+		if err := os.WriteFile(path, []byte(sample.src), 0644); err != nil {
+			t.Fatal(err)
+		}
+		app.OpenPath(path)
+		saveShot(tt, sample.shot)
 	}
-	saveShot(tt, "06_json.png")
-
-	// 7. HTML
-	app.NewSample(shell.KindHTML)
-	if err := app.SaveActiveTo(filepath.Join(fileDir, "sample.html")); err != nil {
-		t.Fatalf("save html: %v", err)
-	}
-	saveShot(tt, "07_html.png")
-
-	// 8. TXT
-	app.NewSample(shell.KindTXT)
-	if err := app.SaveActiveTo(filepath.Join(fileDir, "sample.txt")); err != nil {
-		t.Fatalf("save txt: %v", err)
-	}
-	saveShot(tt, "08_txt.png")
 
 	// 9. Native code editor and Files sidebar
 	app.NewSample(shell.KindCode)
@@ -511,8 +504,8 @@ func TestCodePaletteAndFilePrecedence(t *testing.T) {
 		{"a.md", shell.KindMarkdown}, {"a.mdown", shell.KindMarkdown}, {"a.markdown", shell.KindMarkdown},
 		{"a.DOCX", shell.KindWord}, {"a.xlsx", shell.KindExcel}, {"a.xlsm", shell.KindExcel}, {"a.csv", shell.KindExcel},
 		{"a.tsv", shell.KindExcel}, {"a.pptx", shell.KindPPT}, {"a.pdf", shell.KindPDF},
-		{"a.json", shell.KindJSON}, {"a.jsonc", shell.KindJSON}, {"a.jsonl", shell.KindJSON}, {"a.ndjson", shell.KindJSON},
-		{"a.HTML", shell.KindHTML}, {"a.htm", shell.KindHTML}, {"a.txt", shell.KindTXT}, {"unknown", shell.KindTXT},
+		{"a.json", shell.KindCode}, {"a.jsonc", shell.KindCode}, {"a.jsonl", shell.KindCode}, {"a.ndjson", shell.KindCode},
+		{"a.HTML", shell.KindCode}, {"a.htm", shell.KindCode}, {"a.txt", shell.KindCode}, {"unknown", shell.KindCode}, {"a.log", shell.KindCode},
 		{"Dockerfile", shell.KindCode}, {"source.HPP", shell.KindCode},
 	} {
 		if got := shell.DetectKind(tc.name); got != tc.want {
@@ -523,10 +516,10 @@ func TestCodePaletteAndFilePrecedence(t *testing.T) {
 	tt := ui.NewTester(app.View, 1180, 780)
 	app.OpenPalette()
 	tt.Frame()
-	tt.Type("New Code File")
+	tt.Type("New Code")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if !tt.HasText("Untitled.go") || tt.HasText("Editing") || slices.Contains(tt.Texts(), "Go") || !tt.HasText("Ln 1, Col 1") {
+	if !tt.HasText("Untitled.txt") || tt.HasText("Editing") || slices.Contains(tt.Texts(), "Go") || !tt.HasText("Ln 1, Col 1") {
 		t.Fatalf("blank code file missing: %v", tt.Texts())
 	}
 }
@@ -1195,7 +1188,7 @@ func TestExcelCanvasGestures(t *testing.T) {
 }
 
 func TestDocumentChromeByFormat(t *testing.T) {
-	for _, kind := range []shell.DocKind{shell.KindMarkdown, shell.KindWord, shell.KindExcel, shell.KindPPT, shell.KindCode, shell.KindPDF, shell.KindJSON, shell.KindHTML, shell.KindTXT} {
+	for _, kind := range []shell.DocKind{shell.KindMarkdown, shell.KindWord, shell.KindExcel, shell.KindPPT, shell.KindCode, shell.KindPDF} {
 		t.Run(kind.Badge(), func(t *testing.T) {
 			app := shell.NewApp()
 			app.NewSample(kind)
@@ -1224,7 +1217,7 @@ func TestDocumentChromeByFormat(t *testing.T) {
 				t.Fatalf("document stops above bottom edge: %+v", body)
 			}
 			tt.Move(860, 13)
-			wantCount := calm || kind == shell.KindTXT
+			wantCount := calm
 			if _, ok := tt.Find("Word Count"); ok != wantCount {
 				t.Fatalf("Word Count visible=%v for %s", ok, kind.Badge())
 			}
@@ -1302,7 +1295,7 @@ func TestExplicitMultiFileOpens(t *testing.T) {
 func TestFlatTabChrome(t *testing.T) {
 	pal := theme.Default()
 	app := shell.NewApp()
-	app.NewSample(shell.KindTXT)
+	app.NewBlank(shell.KindCode)
 	app.ToggleSidebar()
 	tt := ui.NewTester(app.View, 1000, 640)
 	tt.Key(ui.Cmd, ui.KeyT)
@@ -1334,7 +1327,7 @@ func TestFlatTabChrome(t *testing.T) {
 	}
 	line, inactive := ui.RGB(226, 226, 226), ui.RGB(240, 240, 240)
 	var dirty ui.Rect
-	for i, name := range []string{"Notes.txt", "Untitled.md", "hello.go"} {
+	for i, name := range []string{"Untitled.txt", "Untitled.md", "hello.go"} {
 		n, ok := tt.AccessByRole(ui.RoleTab, name)
 		if !ok || n.Selected != (i == 2) {
 			t.Fatalf("tab %q %+v", name, n)
@@ -1402,7 +1395,7 @@ func TestFlatTabChrome(t *testing.T) {
 		t.Fatalf("blank tab contained %q, err %v", data, err)
 	}
 	tt.Move(300, 39)
-	clickCodeControl(t, tt, "Close Notes.txt")
+	clickCodeControl(t, tt, "Close Untitled.txt")
 	if n, _ := tt.AccessByRole(ui.RoleTab, "draft.md"); !n.Selected {
 		t.Fatal("closing a tab to the left changed the active document")
 	}
