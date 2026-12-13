@@ -835,7 +835,7 @@ func TestMarkdownTitleAccessories(t *testing.T) {
 	a.openTextTab("Plan.md", KindMarkdown, src)
 	doc := a.activeDoc()
 	tt := ui.NewTester(a.View, 1100, 600)
-	controls := []string{"Word Count", "More", "Toggle sidebar"}
+	controls := []string{"Word Count", "Outline", "Toggle sidebar"}
 	checkGroup := func(visible bool) {
 		t.Helper()
 		for _, label := range controls {
@@ -875,13 +875,20 @@ func TestMarkdownTitleAccessories(t *testing.T) {
 	if a.wordCountOpen || tt.HasText("Reading Time") {
 		t.Fatal("clicking Word Count again left its popover open")
 	}
-	chooseTitleAction(t, tt, "Outline")
+	body, _ := tt.Find("Document area")
+	sidebarClick(t, tt, "Outline")
+	if len(tt.Menu()) != 0 || a.moreOpen || !a.outlinePopoverOpen || a.showSidebar {
+		t.Fatalf("expected only the outline popover, got menu %v", tt.Menu())
+	}
+	if after, _ := tt.Find("Document area"); after != body {
+		t.Fatalf("opening the outline moved the document from %+v to %+v", body, after)
+	}
 	tt.Move(1000, 350)
 	checkGroup(true)
-	if panel := checkPopover(outline); panel.W < 230 || panel.W > 250 || panel.H > 360 {
+	if panel := checkPopover(outline); panel.W != 300 || panel.H < 110 || panel.H > 150 {
 		t.Fatalf("outline popover dimensions %+v", panel)
 	}
-	for _, label := range []string{"Outline", "Start", "Far end", "Pin Outline"} {
+	for _, label := range []string{"Start", "Far end", "Pin Outline"} {
 		if _, ok := tt.Find(label); !ok {
 			t.Fatalf("outline popover missing %q", label)
 		}
@@ -892,7 +899,7 @@ func TestMarkdownTitleAccessories(t *testing.T) {
 	}
 	checkHeadingInViewport(t, tt, doc)
 	tt.Move(1040, 13)
-	chooseTitleAction(t, tt, "Outline")
+	sidebarClick(t, tt, "Outline")
 	sidebarClick(t, tt, "Pin Outline")
 	if !a.showSidebar || !a.outlineOpen || a.outlinePopoverOpen || !tt.HasText("OUTLINE") {
 		t.Fatal("Pin Outline did not open the sidebar outline")
@@ -974,10 +981,10 @@ func TestScrollableOutlinePopover(t *testing.T) {
 	doc := a.activeDoc()
 	tt := ui.NewTester(a.View, 1000, 540)
 	tt.Move(860, 13)
-	chooseTitleAction(t, tt, "Outline")
+	sidebarClick(t, tt, "Outline")
 	panel, ok := tt.AccessByRole(ui.RolePopup, "")
-	header, _ := tt.Find("Pin Outline")
-	if !ok || panel.Bounds.H > 360 || panel.Bounds.H < 330 {
+	header, pinned := tt.Find("Pin Outline")
+	if !ok || !pinned || panel.Bounds.Y+panel.Bounds.H > 540 || panel.Bounds.H < 450 {
 		t.Fatalf("long outline popover %+v", panel.Bounds)
 	}
 	tt.Scroll(panel.Bounds.X+100, panel.Bounds.Y+150, 0, 5000)
