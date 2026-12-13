@@ -27,7 +27,10 @@ func (d *TabDoc) edit(fn func()) {
 }
 
 func (d *TabDoc) travel(redo bool) {
-	d.finishInline(true)
+	if d.inline != nil {
+		d.inline.travel(redo)
+		return
+	}
 	action := d.history.Undo
 	if redo {
 		action = d.history.Redo
@@ -131,7 +134,7 @@ func strip(c *ui.Context, pal theme.Palette, background ui.Color, fn func()) {
 
 func picker(c *ui.Context, d *TabDoc, label string, items []string, choose func(int), colors [][3]uint8) {
 	button := stripButton(c, label)
-	if d.Kind == KindWord {
+	if d.Kind == KindWord || d.inline != nil {
 		button.KeepFocus()
 	}
 	if button.Clicked() {
@@ -149,7 +152,7 @@ func picker(c *ui.Context, d *TabDoc, label string, items []string, choose func(
 		ui.Column(c).Padding(3).Gap(1).Children(func() {
 			for i, item := range items {
 				b := stripButton(c, item).FillWidth()
-				if d.Kind == KindWord {
+				if d.Kind == KindWord || d.inline != nil {
 					b.KeepFocus()
 				}
 				if i < len(colors) {
@@ -161,6 +164,8 @@ func picker(c *ui.Context, d *TabDoc, label string, items []string, choose func(
 					choose(i)
 					if d.Kind == KindWord {
 						d.focusEditor = true
+					} else if d.inline != nil {
+						d.inline.focus = true
 					}
 				}
 			}
@@ -186,7 +191,13 @@ func (a *App) pptToolbar(c *ui.Context, d *TabDoc, pal theme.Palette) {
 			d.addSlide()
 		}
 		if stripButton(c, "+ Text").Clicked() {
-			d.edit(func() { d.SelShapeID = d.Deck.AddShape(d.SlideIdx, ppt.ShapeText).ID })
+			var sh *ppt.Shape
+			d.edit(func() {
+				sh = d.Deck.AddShape(d.SlideIdx, ppt.ShapeText)
+				d.SelShapeID = sh.ID
+			})
+			e := d.beginInline(sh, 1)
+			e.SetTextSelection(ui.TextInputRange{End: ui.UTF16Len(e.text)})
 		}
 		picker(c, d, "+ Shape ▾", []string{"Card", "Rect", "Circle", "Line", "Right Arrow", "Down Arrow", "Triangle", "Diamond"}, func(i int) {
 			presets := [...]string{"roundRect", "rect", "ellipse", "line", "rightArrow", "downArrow", "triangle", "diamond"}
@@ -199,10 +210,10 @@ func (a *App) pptToolbar(c *ui.Context, d *TabDoc, pal theme.Palette) {
 			d.edit(func() { d.SelShapeID = d.Deck.InsertTable(d.SlideIdx, 3, 3).ID; d.SelTableRow, d.SelTableCol = 0, 0 })
 		}
 		picker(c, d, "Bg ▾", swatchNames, func(i int) { d.edit(func() { d.Deck.SetSlideBg(d.SlideIdx, swatches[i]) }) }, swatches)
-		if stripButton(c, "↶").Label("Undo").Clicked() {
+		if stripButton(c, "↶").Label("Undo").KeepFocus().Clicked() {
 			d.travel(false)
 		}
-		if stripButton(c, "↷").Label("Redo").Clicked() {
+		if stripButton(c, "↷").Label("Redo").KeepFocus().Clicked() {
 			d.travel(true)
 		}
 
@@ -251,6 +262,10 @@ func (a *App) pickPPTImage(d *TabDoc) {
 
 func (a *App) pptInspector(c *ui.Context, d *TabDoc, sh *ppt.Shape, pal theme.Palette) {
 	ui.Row(c).FillWidth().Wrap().Padding(6).Gap(4).AlignItems(ui.Center).Children(func() {
+		if d.inline != nil {
+			pptTextControls(c, d, sh)
+			return
+		}
 		switch sh.Kind {
 		case ppt.ShapeTable:
 			t := sh.Table
@@ -258,7 +273,7 @@ func (a *App) pptInspector(c *ui.Context, d *TabDoc, sh *ppt.Shape, pal theme.Pa
 			if cell := t.Cell(r, col); cell != nil {
 				ui.Textf(c, "Cell [%d,%d]", r+1, col+1).SingleLine().FontSize(12)
 				val := cell.Text()
-				if ui.TextInput(c.Key("ppt-cell-text"), &val).Label("Cell text").Width(150).Changed() {
+				if ui.TextArea(c.Key("ppt-cell-text"), &val).Label("Cell text").Width(150).Height(50).Changed() {
 					d.edit(func() { ppt.TableSetCellText(t, r, col, val) })
 				}
 			}
@@ -277,31 +292,7 @@ func (a *App) pptInspector(c *ui.Context, d *TabDoc, sh *ppt.Shape, pal theme.Pa
 		case ppt.ShapeImage:
 			ui.Textf(c, "%.0f × %.0f pt", sh.W, sh.H).SingleLine().FontSize(12)
 		default:
-			style := func(st ppt.TextStyle) { d.edit(func() { ppt.ApplyTextStyle(sh, st) }) }
-			if stripButton(c, "A−").Clicked() {
-				v := max(1, sh.FontSize-1)
-				style(ppt.TextStyle{Size: &v})
-			}
-			ui.Textf(c, "%.0f pt", sh.FontSize).SingleLine().FontSize(11)
-			if stripButton(c, "A+").Clicked() {
-				v := min(400, sh.FontSize+1)
-				style(ppt.TextStyle{Size: &v})
-			}
-			if stripButton(c, "B").Bold().Clicked() {
-				v := !sh.Bold
-				style(ppt.TextStyle{Bold: &v})
-			}
-			if stripButton(c, "I").Italic().Clicked() {
-				v := !sh.Italic
-				style(ppt.TextStyle{Italic: &v})
-			}
-			for i, label := range []string{"L", "C", "R"} {
-				if stripButton(c, label).Clicked() {
-					v := ppt.TextAlign(i)
-					style(ppt.TextStyle{Align: &v})
-				}
-			}
-			picker(c, d, "Text ▾", swatchNames, func(i int) { style(ppt.TextStyle{Color: &swatches[i]}) }, swatches)
+			pptTextControls(c, d, sh)
 			for _, label := range []string{"Fill ▾", "Border ▾"} {
 				picker(c, d, label, append(swatchNames, "None"), func(i int) {
 					d.edit(func() {
@@ -359,4 +350,55 @@ func (d *TabDoc) slideMenu(m *ui.Menu, i int) {
 	if m.Item("Delete slide").Disabled(len(d.Deck.Slides) <= 1).Chosen() {
 		d.edit(func() { d.Deck.DeleteSlide(i); d.selectSlide(i) })
 	}
+}
+
+func pptTextControls(c *ui.Context, d *TabDoc, sh *ppt.Shape) {
+	e := d.inline
+	var style ppt.TextRun
+	if e != nil {
+		style = e.style()
+	} else {
+		body, _, _ := sh.TextBox()
+		style = body.StyleAt(0, true)
+	}
+	change := func(fn func(*ppt.TextRun)) {
+		if e != nil {
+			e.format(fn)
+			return
+		}
+		d.edit(func() {
+			body, _, _ := sh.TextBox()
+			sh.SetTextBody(body.Format(0, len(body.String()), fn))
+		})
+	}
+	button := func(label string) bool { return stripButton(c, label).KeepFocus().Clicked() }
+	if button("A−") {
+		change(func(r *ppt.TextRun) { r.FontSize = max(1, r.FontSize-1) })
+	}
+	ui.Textf(c, "%.0f pt", style.FontSize).SingleLine().FontSize(11)
+	if button("A+") {
+		change(func(r *ppt.TextRun) { r.FontSize = min(400, r.FontSize+1) })
+	}
+	if button("B") {
+		change(func(r *ppt.TextRun) { r.Bold = !style.Bold })
+	}
+	if button("I") {
+		change(func(r *ppt.TextRun) { r.Italic = !style.Italic })
+	}
+	if button("U") {
+		change(func(r *ppt.TextRun) { r.Underline = !style.Underline })
+	}
+	for i, label := range []string{"L", "C", "R"} {
+		if button(label) {
+			v := ppt.TextAlign(i)
+			if e != nil {
+				e.align(v)
+			} else {
+				d.edit(func() { ppt.ApplyTextStyle(sh, ppt.TextStyle{Align: &v}) })
+			}
+		}
+	}
+	picker(c, d, "Text ▾", swatchNames, func(i int) {
+		change(func(r *ppt.TextRun) { r.RGB = swatches[i]; r.Alpha = 255 })
+	}, swatches)
 }

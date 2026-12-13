@@ -80,7 +80,7 @@ func (a *App) titleName(c *ui.Context, d *TabDoc, p theme.Palette, name string, 
 	}
 	const edited = "— Edited"
 	wing := float32(titleWing)
-	if d.Dirty {
+	if d.isEdited() {
 		detail += " " + edited
 		w, _ := c.MeasureText(0, ui.Span{Text: edited, Size: titleFont})
 		if extra := w + 10; room >= extra {
@@ -98,7 +98,7 @@ func (a *App) titleName(c *ui.Context, d *TabDoc, p theme.Palette, name string, 
 		ui.Text(c, name).Width(bounds.W).SingleLine().TruncateMiddle().TextAlign(ui.Center).
 			FontSize(titleFont).FontWeight(500).TextColor(ui.RGB(51, 51, 51))
 		ui.Row(c).Absolute().Left(titleWing + bounds.W + 5).Top(0).Bottom(0).AlignItems(ui.Center).Gap(4).Children(func() {
-			if d.Dirty {
+			if d.isEdited() {
 				if wing > titleWing {
 					ui.Text(c, edited).SingleLine().FontSize(titleFont).TextColor(p.TextMuted)
 				} else {
