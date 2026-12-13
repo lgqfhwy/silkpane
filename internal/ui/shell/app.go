@@ -310,6 +310,7 @@ func (a *App) syncDocumentState() {
 	doc := a.activeDoc()
 	if doc != a.displayed {
 		if a.displayed != nil {
+			a.displayed.finishInline(true)
 			a.displayed.releaseImages()
 		}
 		a.displayed = doc
@@ -513,6 +514,7 @@ func (a *App) ExportActivePDF() {
 	if !doc.canExport() {
 		return
 	}
+	doc.finishInline(true)
 	base := strings.TrimSuffix(doc.Title, filepath.Ext(doc.Title))
 	if base == "" {
 		base = "document"
@@ -749,7 +751,7 @@ func (a *App) documentMenu(m *ui.Menu) {
 	m.Separator()
 	readOnly := !doc.canSave()
 	save := m.Item("Save").Shortcut(ui.Cmd, ui.KeyS).Disabled(readOnly)
-	if doc.Dirty {
+	if doc.isEdited() {
 		save.Trailing("Edited")
 	}
 	if save.Chosen() {
@@ -810,7 +812,7 @@ func (a *App) renderTabBar(c *ui.Context, pal theme.Palette) {
 					if b.Clicked() {
 						closeIdx = i
 					}
-				} else if doc.Dirty {
+				} else if doc.isEdited() {
 					ui.Box(c).Absolute().Left(9.5).Top(10.5).Size(5, 5).Radius(3).Background(pal.TextMuted)
 				}
 			})

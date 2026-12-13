@@ -113,12 +113,15 @@ func (a *App) renderPPTView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 						doc.selectSlide(doc.SlideIdx + 1)
 					}
 					if sh := deck.Slides[doc.SlideIdx].FindShape(doc.SelShapeID); sh != nil {
+						if doc.inline != nil && quiet(c, pal, "Finish editing", "Done", false).Clicked() {
+							doc.finishInline(true)
+						}
 						if quiet(c, pal, "Object properties", "Format", doc.inspector).Clicked() {
 							doc.inspector = !doc.inspector
 						}
 					}
 				})
-				if sh := deck.Slides[doc.SlideIdx].FindShape(doc.SelShapeID); sh != nil && doc.inline == nil && doc.gesture == nil {
+				if sh := deck.Slides[doc.SlideIdx].FindShape(doc.SelShapeID); sh != nil && doc.gesture == nil {
 					if doc.inspector {
 						panel := ui.Column(c.Key("properties")).Absolute().Right(10).Top(10).Width(min(238, r.W-20)).Radius(9).Shadow(0, 3, 16, 0, ui.RGBA(0, 0, 0, .09)).Background(pal.PaperBg).Border(1, pal.Border)
 						panel.Children(func() {
@@ -612,37 +615,11 @@ func tableGrid(sr ui.Rect, tbl *ppt.Table, scale float32) ([]float32, []float32)
 // --- Rich DrawingML Text Rendering ---
 
 func drawShapeText(p *ui.Painter, sr ui.Rect, sh *ppt.Shape, scale float32) {
-	if len(sh.Paragraphs) > 0 {
-		insets := sh.Insets
-		if !sh.HasInsets {
-			insets = ppt.TextInsets{Left: 7.2, Top: 3.6, Right: 7.2, Bottom: 3.6}
-		}
-		drawRichTextBox(p, sr, sh.Paragraphs, insets, sh.Anchor, scale)
+	if len(sh.Paragraphs) == 0 && sh.Text == "" {
 		return
 	}
-	if sh.Text == "" {
-		return
-	}
-	// Fallback for newly created/edited shapes without parsed DrawingML paragraphs.
-	insets := ppt.TextInsets{Left: 10, Top: 8, Right: 10, Bottom: 8}
-	anchor := sh.Anchor
-	if sh.Kind == ppt.ShapeRoundRect && !strings.Contains(sh.Text, "\n") {
-		anchor = ppt.AnchorMiddle
-	}
-	lines := strings.Split(sh.Text, "\n")
-	paras := make([]ppt.TextParagraph, 0, len(lines))
-	for _, ln := range lines {
-		paras = append(paras, ppt.TextParagraph{
-			Runs: []ppt.TextRun{{
-				Text:     ln,
-				FontSize: sh.FontSize,
-				Bold:     sh.Bold,
-				RGB:      sh.TextRGB,
-				Alpha:    255,
-			}},
-		})
-	}
-	drawRichTextBox(p, sr, paras, insets, anchor, scale)
+	body, insets, anchor := sh.TextBox()
+	drawRichTextBox(p, sr, body, insets, anchor, scale)
 }
 
 func mapPPTFontFamily(name string) string {
@@ -660,10 +637,30 @@ func mapPPTFontFamily(name string) string {
 	}
 }
 
+// slideTextLayout is shared by display, hit testing, selection, caret and
+// native input methods. All geometry is relative to the unrotated text box.
+type slideTextLayout struct {
+	paras  []slideParagraph
+	height float32
+}
+
+type slideParagraph struct {
+	layout                           *ui.TextLayout
+	defColor                         ui.Color
+	x, y, spaceBef, spaceAft, height float32
+	start, end, prefix               int // UTF-16, excluding the display-only bullet
+}
+
 func drawRichTextBox(p *ui.Painter, box ui.Rect, paragraphs []ppt.TextParagraph, insets ppt.TextInsets, anchor ppt.VAnchor, scale float32) {
-	if len(paragraphs) == 0 {
-		return
+	l := layoutSlideText(box, paragraphs, insets, anchor, scale)
+	for _, sp := range l.paras {
+		if sp.layout != nil {
+			p.TextLayout(sp.layout, box.X+sp.x, box.Y+sp.y, sp.defColor)
+		}
 	}
+}
+
+func layoutSlideText(box ui.Rect, paragraphs []ppt.TextParagraph, insets ppt.TextInsets, anchor ppt.VAnchor, scale float32) slideTextLayout {
 	padL := insets.Left * scale
 	padR := insets.Right * scale
 	padT := insets.Top * scale
@@ -676,23 +673,18 @@ func drawRichTextBox(p *ui.Painter, box ui.Rect, paragraphs []ppt.TextParagraph,
 	}
 	availH := box.H - padT - padB
 
-	type shapedPara struct {
-		layout   *ui.TextLayout
-		defColor ui.Color
-		spaceBef float32
-		spaceAft float32
-		height   float32
-	}
-
-	shaped := make([]shapedPara, 0, len(paragraphs))
+	shaped := make([]slideParagraph, 0, len(paragraphs))
+	offset := 0
 	var totalH float32
 	for i, para := range paragraphs {
+		sp := slideParagraph{x: padL, start: offset}
 		var spans []ui.Span
 		var baseFont ui.Font
 		baseSet := false
 		defCol := ui.RGB(28, 30, 36)
 
 		if para.Bullet != "" && len(para.Runs) > 0 {
+			sp.prefix = ui.UTF16Len(para.Bullet) + 1
 			r0 := para.Runs[0]
 			fs := max(6, r0.FontSize*scale)
 			spans = append(spans, ui.Span{
@@ -706,6 +698,7 @@ func drawRichTextBox(p *ui.Painter, box ui.Rect, paragraphs []ppt.TextParagraph,
 		allEmpty := true
 		var emptySize float32 = 14 * scale
 		for _, r := range para.Runs {
+			offset += ui.UTF16Len(r.Text)
 			fs := r.FontSize * scale
 			if fs <= 0 {
 				fs = 18 * scale
@@ -764,16 +757,25 @@ func drawRichTextBox(p *ui.Painter, box ui.Rect, paragraphs []ppt.TextParagraph,
 			aft = 0
 		}
 
-		if allEmpty {
-			lh := emptySize * 1.15
+		sp.end = offset
+		offset++
+		sp.spaceBef, sp.spaceAft = bef, aft
+		if allEmpty && sp.prefix == 0 {
+			lh := emptySize * 1.22
 			if para.LineHeight > 0 {
-				lh = emptySize * para.LineHeight
+				lh *= para.LineHeight
 			}
-			shaped = append(shaped, shapedPara{spaceBef: bef, spaceAft: aft, height: lh})
+			switch para.Align {
+			case ppt.AlignCenter:
+				sp.x += availW / 2
+			case ppt.AlignRight:
+				sp.x += availW
+			}
+			sp.height = lh
+			shaped = append(shaped, sp)
 			totalH += bef + lh + aft
 			continue
 		}
-
 		ts := ui.TextShape{Width: availW}
 		switch para.Align {
 		case ppt.AlignCenter:
@@ -788,36 +790,29 @@ func drawRichTextBox(p *ui.Painter, box ui.Rect, paragraphs []ppt.TextParagraph,
 		}
 		lay := ui.ShapeRichTextWith(spans, baseFont, ts)
 		_, lh := lay.Size()
-		shaped = append(shaped, shapedPara{
-			layout:   lay,
-			defColor: defCol,
-			spaceBef: bef,
-			spaceAft: aft,
-			height:   lh,
-		})
+		sp.layout, sp.defColor, sp.height = lay, defCol, lh
+		shaped = append(shaped, sp)
 		totalH += bef + lh + aft
 	}
 
-	curY := box.Y + padT
+	curY := padT
 	switch anchor {
 	case ppt.AnchorMiddle:
 		if availH > totalH {
-			curY = box.Y + padT + (availH-totalH)/2
+			curY = padT + (availH-totalH)/2
 		}
 	case ppt.AnchorBottom:
 		if availH > totalH {
-			curY = box.Y + padT + (availH - totalH)
+			curY = padT + (availH - totalH)
 		}
 	}
 
-	startX := box.X + padL
-	for _, sp := range shaped {
+	for i, sp := range shaped {
 		curY += sp.spaceBef
-		if sp.layout != nil {
-			p.TextLayout(sp.layout, startX, curY, sp.defColor)
-		}
+		shaped[i].y = curY
 		curY += sp.height + sp.spaceAft
 	}
+	return slideTextLayout{paras: shaped, height: padT + totalH + padB}
 }
 
 func (a *App) renderSlideStrip(c *ui.Context, doc *TabDoc, pal theme.Palette, overlay bool) {
@@ -841,7 +836,7 @@ func (a *App) renderSlideStrip(c *ui.Context, doc *TabDoc, pal theme.Palette, ov
 				b.ContextMenu(func(m *ui.Menu) { doc.slideMenu(m, i) })
 				b.Children(func() {
 					ui.Box(c).Size(w*scale, h*scale).Draw(func(p *ui.Painter, r ui.Rect) {
-						drawSlideStage(p, r, sl, doc.SlideImages, scale, 0, nil, pal, true)
+						drawSlideStage(p, r, doc.previewSlide(sl), doc.SlideImages, scale, 0, nil, pal, true)
 						if active {
 							p.Stroke(r, ui.RGB(193, 77, 44), 0, 2)
 						} else {

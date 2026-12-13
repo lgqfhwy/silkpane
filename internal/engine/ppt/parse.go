@@ -814,7 +814,7 @@ func parseSpNode(sp *xmlNode, theme *themeContext, allocID func() int, xf groupT
 	}
 
 	if txBody := sp.child("txBody"); txBody != nil {
-		paras, insets, anchor, hasInsets := parseTxBody(txBody, theme)
+		paras, insets, anchor, hasInsets := parseTxBody(txBody, theme, defaultRunStyle())
 		sh.Paragraphs = paras
 		sh.Insets = insets
 		sh.HasInsets = hasInsets
@@ -1011,15 +1011,38 @@ func parseGraphicFrameNode(gf *xmlNode, theme *themeContext, allocID func() int,
 			cell.HMerge = tcNode.attrVal("hMerge") == "1" || tcNode.attrVal("hMerge") == "true"
 			cell.VMerge = tcNode.attrVal("vMerge") == "1" || tcNode.attrVal("vMerge") == "true"
 
+			tcPr := tcNode.child("tcPr")
+			if tcPr != nil {
+				if tcPr.child("noFill") != nil {
+					cell.HasFill = false
+				} else if sf := tcPr.child("solidFill"); sf != nil {
+					if rgb, alpha, ok := theme.resolveColor(sf); ok {
+						cell.HasFill = true
+						cell.FillRGB = rgb
+						cell.FillAlpha = alpha
+					}
+				}
+			}
+			// Apply the built-in medium header color before resolving paragraph
+			// and run overrides. One explicit color must not reset its siblings.
+			base := defaultRunStyle()
+			if props := tblNode.child("tblPr"); i == 0 && props != nil && props.attrVal("firstRow") == "1" &&
+				props.child("tableStyleId") != nil && strings.EqualFold(props.child("tableStyleId").Text, "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}") &&
+				cell.HasFill && cell.FillAlpha >= 200 {
+				rgb := cell.FillRGB
+				if int(rgb[0])*3+int(rgb[1])*6+int(rgb[2]) < 1200 {
+					base.rgb = [3]uint8{255, 255, 255}
+				}
+			}
 			if txBody := tcNode.child("txBody"); txBody != nil {
-				paras, bodyIns, bodyAnchor, hasBodyIns := parseTxBody(txBody, theme)
+				paras, bodyIns, bodyAnchor, hasBodyIns := parseTxBody(txBody, theme, base)
 				cell.Paragraphs = paras
 				cell.Anchor = bodyAnchor
 				if hasBodyIns {
 					cell.Insets = bodyIns
 				}
 			}
-			if tcPr := tcNode.child("tcPr"); tcPr != nil {
+			if tcPr != nil {
 				// In PowerPoint DrawingML, tcPr margins (marL/marR/marT/marB) override bodyPr insets on table cells.
 				if v, ok := tcPr.attr("marL"); ok {
 					cell.Insets.Left = float32(emuPt(v))
@@ -1036,33 +1059,10 @@ func parseGraphicFrameNode(gf *xmlNode, theme *themeContext, allocID func() int,
 				if anc, ok := tcPr.attr("anchor"); ok {
 					cell.Anchor = parseVAnchor(anc)
 				}
-				if tcPr.child("noFill") != nil {
-					cell.HasFill = false
-				} else if sf := tcPr.child("solidFill"); sf != nil {
-					if rgb, alpha, ok := theme.resolveColor(sf); ok {
-						cell.HasFill = true
-						cell.FillRGB = rgb
-						cell.FillAlpha = alpha
-					}
-				}
 				cell.BorderL = parseTableBorder(tcPr.child("lnL"), theme)
 				cell.BorderR = parseTableBorder(tcPr.child("lnR"), theme)
 				cell.BorderT = parseTableBorder(tcPr.child("lnT"), theme)
 				cell.BorderB = parseTableBorder(tcPr.child("lnB"), theme)
-			}
-			// The built-in medium table style uses light text in its first row.
-			// Explicit character and paragraph colors always take precedence.
-			if props := tblNode.child("tblPr"); i == 0 && props != nil && props.attrVal("firstRow") == "1" &&
-				props.child("tableStyleId") != nil && strings.EqualFold(props.child("tableStyleId").Text, "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}") &&
-				cell.HasFill && cell.FillAlpha >= 200 && tcNode.child("txBody") != nil && tcNode.child("txBody").find("solidFill") == nil {
-				rgb := cell.FillRGB
-				if int(rgb[0])*3+int(rgb[1])*6+int(rgb[2]) < 1200 {
-					for _, para := range cell.Paragraphs {
-						for j := range para.Runs {
-							para.Runs[j].RGB = [3]uint8{255, 255, 255}
-						}
-					}
-				}
 			}
 			row.Cells = append(row.Cells, cell)
 		}
@@ -1142,7 +1142,7 @@ func defaultRunStyle() runStyle {
 	}
 }
 
-func parseTxBody(txBody *xmlNode, theme *themeContext) ([]TextParagraph, TextInsets, VAnchor, bool) {
+func parseTxBody(txBody *xmlNode, theme *themeContext, base runStyle) ([]TextParagraph, TextInsets, VAnchor, bool) {
 	insets := TextInsets{Left: 7.2, Top: 3.6, Right: 7.2, Bottom: 3.6}
 	anchor := AnchorTop
 	hasInsets := false
@@ -1170,7 +1170,7 @@ func parseTxBody(txBody *xmlNode, theme *themeContext) ([]TextParagraph, TextIns
 	}
 
 	// Parse lstStyle defaults: defPPr and lvl1pPr..lvl9pPr.
-	baseDef := paraStyle{run: defaultRunStyle()}
+	baseDef := paraStyle{run: base}
 	lvlStyles := [9]paraStyle{}
 	hasLvl := [9]bool{}
 	if lst := txBody.child("lstStyle"); lst != nil {
