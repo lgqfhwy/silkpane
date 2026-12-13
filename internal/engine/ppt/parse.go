@@ -453,8 +453,9 @@ func hslToRGB(h, s, l float64) (r, g, b float64) {
 // --- Relationships & Presentation Structure ---
 
 type relEntry struct {
-	Type   string
-	Target string
+	Type     string
+	Target   string
+	external bool
 }
 
 func parseRels(pkg *ooxml.Package, partPath string) map[string]relEntry {
@@ -476,8 +477,9 @@ func parseRels(pkg *ooxml.Package, partPath string) map[string]relEntry {
 			continue
 		}
 		out[id] = relEntry{
-			Type:   c.attrVal("Type"),
-			Target: resolveRelTarget(partPath, target),
+			Type:     c.attrVal("Type"),
+			Target:   resolveRelTarget(partPath, target),
+			external: strings.EqualFold(c.attrVal("TargetMode"), "External"),
 		}
 	}
 	return out
@@ -895,6 +897,26 @@ func parseLineProps(ln *xmlNode, sh *Shape, theme *themeContext) {
 	}
 }
 
+// A poster can carry a legacy videoFile link and/or a PowerPoint media embed.
+// Only resolve internal package relationships, never a linked filesystem URL.
+func videoPart(pkg *ooxml.Package, pic *xmlNode, rels map[string]relEntry) string {
+	props := pic.child("nvPicPr").child("nvPr")
+	for _, id := range []string{props.find("media").attrNS("embed"), props.child("videoFile").attrNS("link")} {
+		r, ok := rels[id]
+		if !ok || r.external || (!strings.HasSuffix(r.Type, "/video") && !strings.HasSuffix(r.Type, "/media")) ||
+			!strings.HasPrefix(r.Target, "ppt/media/") {
+			continue
+		}
+		switch strings.ToLower(path.Ext(r.Target)) {
+		case ".mp4", ".m4v", ".mov", ".avi", ".wmv", ".webm", ".mkv", ".mpg", ".mpeg":
+			if pkg.HasPart(r.Target) {
+				return r.Target
+			}
+		}
+	}
+	return ""
+}
+
 func parsePicNode(pkg *ooxml.Package, pic *xmlNode, rels map[string]relEntry, theme *themeContext, allocID func() int, xf groupTransform) *Shape {
 	bf := pic.child("blipFill")
 	if bf == nil {
@@ -920,6 +942,7 @@ func parsePicNode(pkg *ooxml.Package, pic *xmlNode, rels map[string]relEntry, th
 		PresetGeom:  "rect",
 		ImagePart:   entry.Target,
 		ImageBytes:  imgBytes,
+		VideoPart:   videoPart(pkg, pic, rels),
 		SrcRect:     parseSrcRect(bf.child("srcRect")),
 		FillAlpha:   255,
 		StrokeAlpha: 255,

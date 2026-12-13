@@ -34,10 +34,13 @@ const (
 	KindPDF
 	KindCode
 	KindImage
+	KindVideo
 )
 
 func (k DocKind) Badge() string {
 	switch k {
+	case KindVideo:
+		return "VIDEO"
 	case KindImage:
 		return "IMG"
 	case KindMarkdown:
@@ -59,6 +62,8 @@ func (k DocKind) Badge() string {
 
 func (k DocKind) DefaultExt() string {
 	switch k {
+	case KindVideo:
+		return ".mp4"
 	case KindImage:
 		return ".png"
 	case KindMarkdown:
@@ -78,6 +83,9 @@ func (k DocKind) DefaultExt() string {
 
 // DetectKind classifies a file path by extension.
 func DetectKind(path string) DocKind {
+	if isVideoPath(path) {
+		return KindVideo
+	}
 	if isPicturePath(path) {
 		return KindImage
 	}
@@ -107,6 +115,7 @@ type TabDoc struct {
 	navVersion                 uint64
 
 	picture  *pictureView
+	video    *videoView
 	mdImages *markdownImages
 
 	// Text editor state
@@ -206,7 +215,7 @@ func (d *TabDoc) DisplayTitle() string {
 
 func (d *TabDoc) releaseImages() {
 	if d.mdImages != nil {
-		d.mdImages.cancel()
+		d.mdImages.close()
 		d.mdImages = nil
 		// Block content closures reference the document image cache.
 		d.Editor.SetBlocks(nil)
@@ -217,6 +226,10 @@ func (d *TabDoc) releaseImages() {
 }
 
 func (d *TabDoc) Close() {
+	if d.video != nil {
+		d.video.close()
+		d.video = nil
+	}
 	d.releaseImages()
 	d.picture = nil
 	if d.LargeText != nil {
@@ -303,6 +316,15 @@ func openDocument(id int, path string, onPDFReady func(), useNativePDF bool) (*T
 	}
 
 	switch kind {
+	case KindVideo:
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("expected a video file")
+		}
+		doc.video = &videoView{}
 	case KindImage:
 		if _, err := os.Stat(path); err != nil {
 			return nil, err
@@ -447,11 +469,11 @@ func NewSampleTab(id int, kind DocKind) *TabDoc {
 }
 
 func (d *TabDoc) canSave() bool {
-	return d != nil && d.Kind != KindPDF && d.LargeText == nil && (d.Kind != KindImage || d.Editor != nil)
+	return d != nil && d.Kind != KindPDF && d.Kind != KindVideo && d.LargeText == nil && (d.Kind != KindImage || d.Editor != nil)
 }
 
 func (d *TabDoc) canExport() bool {
-	return d != nil && d.Kind != KindPDF && d.Kind != KindImage
+	return d != nil && d.Kind != KindPDF && d.Kind != KindImage && d.Kind != KindVideo
 }
 
 // Save writes the active document atomically to path.
@@ -567,6 +589,8 @@ func (d *TabDoc) Save(path string) error {
 
 	case KindPDF:
 		return fmt.Errorf("PDF is open in read-only viewer mode")
+	case KindVideo:
+		return fmt.Errorf("video previews are read-only")
 	}
 	return nil
 }

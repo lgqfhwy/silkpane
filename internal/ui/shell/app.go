@@ -67,6 +67,7 @@ type App struct {
 	saveMenuItems   []*mygo.MenuItem
 	exportMenuItem  *mygo.MenuItem
 	displayed       *TabDoc
+	videoOwnsScreen bool
 }
 
 // NewApp constructs the Silkpane application state.
@@ -274,12 +275,24 @@ func (a *App) dropTab(idx int) {
 		a.failedDoc = nil
 		a.failure = ""
 	}
+	parent := 0
+	if v := a.tabs[idx].video; idx == a.activeIdx && v != nil && v.clip != nil {
+		parent = v.clip.parent
+	}
 	a.tabs[idx].Close()
 	a.tabs = append(a.tabs[:idx], a.tabs[idx+1:]...)
 	if idx < a.activeIdx {
 		a.activeIdx--
 	} else if a.activeIdx >= len(a.tabs) {
 		a.activeIdx = len(a.tabs) - 1
+	}
+	if parent != 0 {
+		for i, d := range a.tabs {
+			if d.ID == parent {
+				a.activeIdx = i
+				break
+			}
+		}
 	}
 	a.syncDocumentState()
 	a.refreshWindow()
@@ -311,6 +324,12 @@ func (a *App) syncDocumentState() {
 	if doc != a.displayed {
 		if a.displayed != nil {
 			a.displayed.finishInline(true)
+			if a.displayed.Kind == KindVideo && a.displayed.Presenting {
+				a.toggleVideoScreen(a.displayed)
+			}
+			if v := a.displayed.video; v != nil && v.player != nil {
+				v.player.Pause()
+			}
 			a.displayed.releaseImages()
 		}
 		a.displayed = doc
@@ -480,6 +499,7 @@ func (a *App) OpenDialog() {
 			Filters: []mygo.FileFilter{
 				{Name: "All Files", Extensions: []string{"*"}},
 				{Name: "Images", Extensions: pictureExtensions},
+				{Name: "Videos", Extensions: videoExtensions},
 				{Name: "Code", Extensions: codeExts},
 				{Name: "Markdown", Extensions: []string{"md", "markdown", "mdown"}},
 				{Name: "Word", Extensions: []string{"docx"}},
@@ -674,6 +694,8 @@ func (a *App) View(c *ui.Context) {
 						a.renderMarkdownView(c, doc, pal)
 					case KindImage:
 						a.renderPicture(c, doc, pal)
+					case KindVideo:
+						a.renderVideo(c, doc)
 					case KindWord:
 						a.renderWordView(c, doc, pal)
 						a.officeFind(c, doc, pal)
