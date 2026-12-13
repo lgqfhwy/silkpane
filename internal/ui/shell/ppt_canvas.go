@@ -14,27 +14,6 @@ type pptGesture struct {
 	handle         int // -1 moves the shape
 	moved          bool
 }
-type pptInline struct {
-	shape          *ppt.Shape
-	slide          *ppt.Slide
-	row, col       int
-	text, original string
-}
-
-func (d *TabDoc) finishInline(commit bool) {
-	edit := d.inline
-	d.inline = nil
-	if edit == nil || !commit || edit.text == edit.original {
-		return
-	}
-	d.history.Push(d.Deck)
-	if edit.shape.Kind == ppt.ShapeTable {
-		ppt.TableSetCellText(edit.shape.Table, edit.row, edit.col, edit.text)
-	} else {
-		ppt.SetShapeText(edit.shape, edit.text)
-	}
-	edit.slide.Dirty, d.Deck.Dirty, d.Dirty = true, true, true
-}
 
 var handles = [8][2]int{{-1, -1}, {0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}}
 
@@ -84,6 +63,13 @@ func hitShape(s *ppt.Slide, x, y, scale float32) *ppt.Shape {
 		padding := float32(0)
 		if sh.Kind == ppt.ShapeLine {
 			padding = 4 / scale
+		}
+		if sh.Kind == ppt.ShapeText && px >= sh.X && px <= sh.X+sh.W && py > sh.Y+sh.H {
+			body, ins, anchor := sh.TextBox()
+			box := canvasRect(shapeRect(sh), ui.Rect{}, scale)
+			if (py-sh.Y)*scale <= layoutSlideText(box, body, ins, anchor, scale).height {
+				return sh
+			}
 		}
 		if px >= sh.X-padding && px <= sh.X+sh.W+padding && py >= sh.Y-padding && py <= sh.Y+sh.H+padding {
 			return sh
@@ -172,10 +158,25 @@ func selectCell(d *TabDoc, sh *ppt.Shape, px, py float32) {
 }
 
 func (a *App) pptCanvas(c *ui.Context, d *TabDoc, s *ppt.Slide, pal theme.Palette, scale, w, h float32) {
+	var showCaret bool
 	stage := ui.Box(c.Key("ppt-stage")).Width(w).Height(h).Focusable().Label("Slide canvas").Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Shadow(r, 0, 0, 2, 7, 0, ui.RGBA(0, 0, 0, .14))
-		drawSlideStage(p, r, s, d.SlideImages, scale, d.SelShapeID, d.ActiveGuides, pal, false)
-		if sh := s.FindShape(d.SelShapeID); sh != nil && sh.Kind == ppt.ShapeTable {
+		slide := d.previewSlide(s)
+		if e := d.inline; e != nil && e.slide == s {
+			drawSlideStage(p, r, slide, d.SlideImages, scale, 0, nil, pal, false)
+			cx, cy := e.center()
+			p.Transform(ui.Rotation(e.preview.Rotation), r.X+cx, r.Y+cy, func() {
+				box := e.box
+				box.X += r.X
+				box.Y += r.Y
+				box.H = max(box.H, e.layout.height)
+				p.Stroke(box, pal.Accent, 0, 1)
+			})
+			p.Clip(r, 0, func() { e.paint(p, r, pal, showCaret) })
+			return
+		}
+		drawSlideStage(p, r, slide, d.SlideImages, scale, d.SelShapeID, d.ActiveGuides, pal, false)
+		if sh := slide.FindShape(d.SelShapeID); sh != nil && sh.Kind == ppt.ShapeTable {
 			rect := canvasRect(shapeRect(sh), r, scale)
 			p.Transform(ui.Rotation(sh.Rotation), rect.X+rect.W/2, rect.Y+rect.H/2, func() { p.Stroke(canvasRect(selectedBox(d, sh), r, scale), pal.Accent, 0, 2) })
 		}
@@ -185,6 +186,30 @@ func (a *App) pptCanvas(c *ui.Context, d *TabDoc, s *ppt.Slide, pal theme.Palett
 	x, y := px/scale, py/scale
 	bounds := stage.Bounds()
 	wx, wy := px+bounds.X, py+bounds.Y
+	pressed := stage.Pressed()
+	if e := d.inline; e != nil {
+		if e.scale != scale {
+			e.reflow(scale)
+		}
+		if e.focus {
+			stage.Focus()
+			e.focus = false
+		} else if (pressed && !e.drag && !e.inside(px, py)) || stage.FocusLeft() && d.picker == "" {
+			d.finishInline(true)
+		}
+	}
+	attach := func(e *pptInline) {
+		services := c.Services()
+		stage.HandleTextInput(e).HandleInput(func(ev ui.InputEvent) bool { return e.input(d, services, ev) })
+		if !e.inside(px, py) && !e.drag {
+			stage.Cursor(ui.CursorDefault)
+		}
+		showCaret = e.showCaret(c)
+	}
+	if d.inline != nil {
+		attach(d.inline)
+		return
+	}
 	handle := hitHandle(sh, x, y, scale)
 	if g := d.gesture; g != nil {
 		handle = g.handle
@@ -193,9 +218,7 @@ func (a *App) pptCanvas(c *ui.Context, d *TabDoc, s *ppt.Slide, pal theme.Palett
 		direction := (handle + int(math.Round(float64(sh.Rotation)/45))%8 + 8) % 4
 		stage.Cursor([4]ui.Cursor{ui.CursorResizeNWSE, ui.CursorResizeNS, ui.CursorResizeNESW, ui.CursorResizeEW}[direction])
 	}
-	pressed := stage.Pressed()
 	if pressed && d.gesture == nil && over {
-		d.finishInline(true)
 		d.picker = ""
 		if handle < 0 {
 			sh = hitShape(s, x, y, scale)
@@ -212,7 +235,7 @@ func (a *App) pptCanvas(c *ui.Context, d *TabDoc, s *ppt.Slide, pal theme.Palett
 	if g := d.gesture; g != nil {
 		if pressed && sh != nil {
 			dx, dy := (wx-g.startX)/scale, (wy-g.startY)/scale
-			if d.inline == nil && (g.moved || dx != 0 || dy != 0) {
+			if g.moved || dx != 0 || dy != 0 {
 				if !g.moved {
 					d.history.Push(d.Deck)
 					g.moved = true
@@ -233,34 +256,13 @@ func (a *App) pptCanvas(c *ui.Context, d *TabDoc, s *ppt.Slide, pal theme.Palett
 			d.ActiveGuides = nil
 		}
 	}
-	if stage.DoubleClicked() && sh != nil && sh.Kind != ppt.ShapeImage && handle < 0 {
-		val := sh.EditableText()
-		if sh.Kind == ppt.ShapeTable {
-			cell := sh.Table.Cell(d.SelTableRow, d.SelTableCol)
-			if cell == nil {
-				return
-			}
-			val = cell.Text()
+	if stage.DoubleClicked() && sh != nil && sh.Kind != ppt.ShapeImage && sh.Kind != ppt.ShapeLine && handle < 0 {
+		if e := d.beginInline(sh, scale); e != nil {
+			e.move(e.at(e.local(px, py)), false)
+			e.drag = pressed
+			e.focus = false
+			stage.Focus()
+			attach(e)
 		}
-		d.inline = &pptInline{shape: sh, slide: s, row: d.SelTableRow, col: d.SelTableCol, text: val, original: val}
-	}
-	if e := d.inline; e != nil && e.slide == s {
-		r := selectedBox(d, e.shape)
-		cx, cy := e.shape.X+e.shape.W/2, e.shape.Y+e.shape.H/2
-		x, y := rotate(r.X+r.W/2-cx, r.Y+r.H/2-cy, e.shape.Rotation)
-		r.X, r.Y = cx+x-r.W/2, cy+y-r.H/2
-		stage.Children(func() {
-			input := ui.TextInput(c.Key("ppt-inline"), &e.text).Absolute().Top(r.Y * scale).Left(r.X * scale).Width(max(36, r.W*scale)).Label("Inline slide text").AutoFocus()
-			switch {
-			case input.Shortcut(0, ui.KeyEscape):
-				d.finishInline(false)
-				stage.Focus()
-			case input.Submitted():
-				d.finishInline(true)
-				stage.Focus()
-			case input.FocusLeft():
-				d.finishInline(true)
-			}
-		})
 	}
 }

@@ -193,8 +193,12 @@ func (d *TabDoc) filename() string {
 	return "Untitled" + d.Kind.DefaultExt()
 }
 
+func (d *TabDoc) isEdited() bool {
+	return d.Dirty || d.inline != nil && d.inline.changed
+}
+
 func (d *TabDoc) DisplayTitle() string {
-	if d.Dirty {
+	if d.isEdited() {
 		return d.filename() + " •"
 	}
 	return d.filename()
@@ -552,7 +556,7 @@ func (d *TabDoc) Save(path string) error {
 		return nil
 
 	case KindPPT:
-		d.finishInline(true)
+		d.commitInline()
 		if err := d.Deck.SavePPTX(path); err != nil {
 			return err
 		}

@@ -66,9 +66,10 @@ func TestQuitCapturesInlineEdits(t *testing.T) {
 	x.CellInput = "pending"
 	a.NewSample(KindPPT)
 	d := a.activeDoc()
-	slide := d.Deck.Slides[0]
 	shape := d.Deck.AddShape(0, ppt.ShapeText)
-	d.inline = &pptInline{slide: slide, shape: shape, text: "changed", original: shape.Text}
+	e := d.beginInline(shape, 1)
+	e.SetTextSelection(ui.TextInputRange{End: ui.UTF16Len(e.text)})
+	e.ReplaceText(nil, "changed")
 	if a.CanClose(true) || a.closeDoc != x || x.Workbook.GetInputText(0, 0, 0) != "pending" {
 		t.Fatal("pending cell did not block quit")
 	}

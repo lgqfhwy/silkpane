@@ -47,6 +47,10 @@ func TestPowerPointEditing(t *testing.T) {
 	click("A+")
 	click("Text ▾")
 	click("Blue")
+	if d.inline == nil {
+		t.Fatal("inspector ended text editing")
+	}
+	key(ui.Cmd, ui.KeyEnter)
 	sh := selected()
 	if !sh.Bold || !sh.Italic || sh.Align != ppt.AlignCenter || sh.FontSize != 19 || sh.Paragraphs[0].Runs[0].RGB != swatches[4] {
 		t.Fatalf("inspector style %+v", sh)
@@ -120,6 +124,11 @@ func TestPowerPointEditing(t *testing.T) {
 	}
 	tt.Type("result")
 	key(0, ui.KeyEnter)
+	if d.inline == nil || d.inline.text != "result\n" {
+		t.Fatal("enter left the cell editor")
+	}
+	key(0, ui.KeyBackspace)
+	key(ui.Cmd, ui.KeyEnter)
 	if d.inline != nil || sh.Table.Cell(1, 1).Text() != "result" {
 		t.Fatalf("cell commit: %q", sh.Table.Cell(1, 1).Text())
 	}
