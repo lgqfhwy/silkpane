@@ -149,8 +149,7 @@ func TestSidebarWithoutFolder(t *testing.T) {
 	if refresh, ok := tt.Access("Refresh Folder"); !ok || !refresh.Disabled {
 		t.Fatal("refresh should be disabled without a folder")
 	}
-	tt.Key(0, ui.KeyEscape)
-	sidebarClick(t, tt, "New Markdown file")
+	sidebarClick(t, tt, "New File")
 	checkSelection(t, tt, ui.RoleTreeItem, "Untitled.md •", true)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	tt.Type("untitled")
@@ -231,7 +230,8 @@ func TestSidebarWorkspace(t *testing.T) {
 	sidebarClick(t, tt, "Refresh Folder")
 	awaitSidebar(t, tt, func() bool { return tt.HasText("new.md") })
 	workspaceFixture(t, dir, "Untitled.md", "keep me")
-	sidebarClick(t, tt, "New Markdown file")
+	sidebarClick(t, tt, "Workspace actions")
+	sidebarClick(t, tt, "New File")
 	awaitSidebar(t, tt, func() bool { return a.activeDoc().Title == "Untitled 2.md" && a.files.root.Loaded })
 	checkTabCount(t, a, tt, 1)
 	checkSelection(t, tt, ui.RoleTreeItem, "Untitled 2.md", true)
@@ -383,7 +383,8 @@ func TestSidebarSwitchFromUntitled(t *testing.T) {
 			a := NewApp()
 			a.ToggleSidebar()
 			tt := ui.NewTester(a.View, 900, 600)
-			sidebarClick(t, tt, "New Markdown file")
+			sidebarClick(t, tt, "Workspace actions")
+			sidebarClick(t, tt, "New File")
 			draft := a.activeDoc()
 			if edited {
 				draft.Editor.Insert("unsaved draft")
@@ -423,7 +424,8 @@ func TestSidebarNewFileCommitsPendingCell(t *testing.T) {
 	if !a.activeDoc().EditingCell {
 		t.Fatal("expected a pending cell edit")
 	}
-	sidebarClick(t, tt, "New Markdown file")
+	sidebarClick(t, tt, "Workspace actions")
+	sidebarClick(t, tt, "New File")
 	checkTabCount(t, a, tt, 1)
 	if a.activeDoc().Path != filepath.Join(dir, "Untitled.md") {
 		t.Fatal("new workspace file did not open")
@@ -756,7 +758,10 @@ func TestMarkdownSidebarHoverAndPopover(t *testing.T) {
 	tt := ui.NewTester(a.View, 1000, 640)
 	check := func(want bool) {
 		t.Helper()
-		for _, name := range []string{"Switch to Outline", "Toggle file search", "New Markdown file", "Workspace actions", "Switch to File List", "Workspace footer"} {
+		if _, ok := tt.Find("New Markdown file"); ok {
+			t.Fatal("unexpected new file button in workspace footer")
+		}
+		for _, name := range []string{"Switch to Outline", "Toggle file search", "Workspace actions", "Switch to File List", "Workspace footer"} {
 			if _, ok := tt.Find(name); ok != want {
 				t.Fatalf("%s visible=%v, want %v", name, ok, want)
 			}
@@ -773,12 +778,12 @@ func TestMarkdownSidebarHoverAndPopover(t *testing.T) {
 	tt.Move(120, 300)
 	check(true)
 	folder, _ := tt.AccessByRole(ui.RoleMenuButton, filepath.Base(dir))
-	create, _ := tt.Find("New Markdown file")
+	footer, _ := tt.Find("Workspace footer")
 	more, _ := tt.Find("Workspace actions")
 	view, _ := tt.Find("Switch to File List")
-	if create.X+create.W/2 != 14 || view.X+view.W/2 != 269-14 || more.X+more.W/2 != 269-40 ||
-		folder.Bounds.X != create.X+create.W || folder.Bounds.X+folder.Bounds.W != more.X || create.Y != more.Y || more.Y != view.Y {
-		t.Fatalf("footer positions: %+v %+v %+v %+v", create, folder.Bounds, more, view)
+	if view.X+view.W/2 != footer.W-14 || more.X+more.W/2 != footer.W-40 ||
+		folder.Bounds.X+folder.Bounds.W/2 != footer.W/2 || folder.Bounds.X+folder.Bounds.W != more.X || folder.Bounds.Y != more.Y || more.Y != view.Y {
+		t.Fatalf("footer positions: %+v %+v %+v %+v", footer, folder.Bounds, more, view)
 	}
 	tt.ClickAt(folder.Bounds.X+folder.Bounds.W/2, folder.Bounds.Y+13)
 	for _, opener := range []string{"folder label", "Workspace actions"} {
