@@ -25,6 +25,15 @@ func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) 
 	if st == nil {
 		return
 	}
+	// Audible players keep playing while hidden unless explicitly stopped.
+	if m := doc.mdImages; m != nil && m.preview != nil {
+		m.preview.visible = false
+		defer func() {
+			if m.preview != nil && !m.preview.visible {
+				m.stopVideo()
+			}
+		}()
+	}
 
 	// Typora Live Preview mode (0): true prose typography, NO code gutter, NO active-line bar, dark ink headings.
 	if doc.MDMode == 0 {

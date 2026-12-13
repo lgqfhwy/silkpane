@@ -166,6 +166,7 @@ type Shape struct {
 	// Embedded picture (<p:pic>)
 	ImagePart  string
 	ImageBytes []byte
+	VideoPart  string     // Local media related to this poster, loaded only on playback.
 	SrcRect    [4]float32 // normalized l, t, r, b crop in [0..1]
 
 	// Embedded OOXML table (<a:tbl>)
