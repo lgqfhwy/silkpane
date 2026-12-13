@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -35,10 +36,13 @@ const (
 	KindJSON
 	KindHTML
 	KindCode
+	KindImage
 )
 
 func (k DocKind) Badge() string {
 	switch k {
+	case KindImage:
+		return "IMG"
 	case KindMarkdown:
 		return "MD"
 	case KindWord:
@@ -64,6 +68,8 @@ func (k DocKind) Badge() string {
 
 func (k DocKind) DefaultExt() string {
 	switch k {
+	case KindImage:
+		return ".png"
 	case KindMarkdown:
 		return ".md"
 	case KindWord:
@@ -89,7 +95,12 @@ func (k DocKind) DefaultExt() string {
 
 // DetectKind classifies a file path by extension.
 func DetectKind(path string) DocKind {
+	if isPicturePath(path) {
+		return KindImage
+	}
 	switch strings.ToLower(filepath.Ext(path)) {
+	case ".log", ".txt":
+		return KindTXT
 	case ".md", ".markdown", ".mdown":
 		return KindMarkdown
 	case ".docx":
@@ -113,58 +124,69 @@ func DetectKind(path string) DocKind {
 
 // TabDoc holds the live state of one open document tab.
 type TabDoc struct {
-	ID       int
-	Kind     DocKind
-	Title    string
-	Path     string
-	Dirty    bool
-	Encoding string
+	ID                         int
+	Kind                       DocKind
+	Title, Path                string
+	Dirty                      bool
+	Encoding                   string
+	tools, findOpen, findFocus bool
+	navVersion                 uint64
+
+	picture  *pictureView
+	mdImages *markdownImages
 
 	// Text editor state
-	structureReady   bool
-	structureVersion uint64
-	Editor           *editor.State
-	pageScroll       ui.ScrollState
-	headings         []mdeng.Heading
-	statsVersion     uint64
-	wordCountLabel   string
-	statValues       [4]string
-	largeReader      *bufio.Reader
-	largeCount       mdeng.WordCounter
-	MDMode           int // 0 = Typora Live, 1 = Source, 2 = Split Preview
-	FocusMode        bool
-	SoftWrap         bool
-	LargeText        *textdoc.LargeTextIndex
-	LargeScroll      ui.ScrollState
-	FindQuery        string
-	FindHits         []int
+	structureReady       bool
+	structureVersion     uint64
+	Editor               *editor.State
+	pageScroll           ui.ScrollState
+	headings             []mdeng.Heading
+	statsVersion         uint64
+	wordCountLabel       string
+	statValues           [4]string
+	largeReader          *bufio.Reader
+	largeCount           mdeng.WordCounter
+	MDMode               int // 0 = Typora Live, 1 = Source, 2 = Split Preview
+	FocusMode            bool
+	SoftWrap             bool
+	LargeText            *textdoc.LargeTextIndex
+	LargeScroll          ui.ScrollState
+	lines, mono, logView bool
+	hit, matchCount      int
+	logLine              string
+	logExpanded          bool
+	FindQuery            string
+	FindHits             []int
+	logSearch            string
+	jumpToLine           bool
 
 	// Code view state
-	CodeLang     string
-	CodeReadOnly bool
-	codeDirtyV   uint64
+	CodeLang string
+
+	codeDirtyV uint64
 
 	// JSON view state
-	JSONViewMode int // 0 = Source, 1 = Tree View
-	JSONQuery    string
-	JSONQueryOut string
-	JSONTree     *textdoc.JSONNode
-	JSONValid    bool
-	JSONErrMsg   string
-
-	// HTML view state
-	HTMLViewMode int // 0 = Native Preview, 1 = Source, 2 = Split
-	HTMLBlocks   []textdoc.HTMLBlock
+	jsonPath          string
+	jsonLimit         int
+	jsonLine, jsonCol int
+	jsonData          string
+	jsonTruncated     bool
+	jsonRows          []treeRow
+	jsonTabular       bool
+	JSONViewMode      int // 0 = Source, 1 = Tree View
+	JSONQuery         string
+	JSONQueryOut      string
+	JSONTree          *textdoc.JSONNode
+	JSONValid         bool
+	JSONErrMsg        string
 
 	// Word state
-	WordDoc      *word.Document
-	WordRT       *richtext.Document
-	WordPageMode bool // false = Typora Flow Mode, true = A4 Print Page View
-	WordScroll   ui.ScrollState
-	printText    richtext.Text
-	printPages   [][]pagePiece
-	wordURL      string
-	wordFocus    bool
+	WordDoc     *word.Document
+	WordRT      *richtext.Document
+	WordScroll  ui.ScrollState
+	wordPages   wordPagination
+	wordURL     string
+	focusEditor bool
 
 	// Excel state
 	Workbook                   *excel.Workbook
@@ -181,6 +203,8 @@ type TabDoc struct {
 	Deck                     *ppt.Deck
 	SlideIdx                 int
 	ShowSlides               bool
+	hideSlides               bool
+	inspector                bool
 	SelShapeID               int
 	SelTableRow, SelTableCol int
 	history                  ppt.DeckUndoStack
@@ -189,9 +213,11 @@ type TabDoc struct {
 	picker                   string
 	ActiveGuides             []ppt.Guide
 	Presenting               bool
+	hintUntil                time.Time
 	SlideImages              map[string]*ui.Bitmap
 
 	// PDF state
+	pageOffsets  []float32
 	PDFDoc       fallbackPDFHandle
 	PDFNative    *nativePDFDoc
 	PDFZoom      float64
@@ -219,7 +245,21 @@ func (d *TabDoc) DisplayTitle() string {
 	return d.filename()
 }
 
+func (d *TabDoc) releaseImages() {
+	if d.mdImages != nil {
+		d.mdImages.cancel()
+		d.mdImages = nil
+		// Block content closures reference the document image cache.
+		d.Editor.SetBlocks(nil)
+	}
+	if d.picture != nil {
+		d.picture.release()
+	}
+}
+
 func (d *TabDoc) Close() {
+	d.releaseImages()
+	d.picture = nil
 	if d.LargeText != nil {
 		d.largeReader = nil
 		_ = d.LargeText.Close()
@@ -296,8 +336,9 @@ func newTextEditor(filename, text string) *editor.State {
 		buf.SetLanguage(lang)
 	}
 	return &editor.State{
-		Buffer:   buf,
-		SoftWrap: true,
+		Buffer:        buf,
+		RenderFindBar: renderEditorFind,
+		SoftWrap:      true,
 	}
 }
 
@@ -319,64 +360,66 @@ func openDocument(id int, path string, onPDFReady func(), useNativePDF bool) (*T
 	}
 
 	switch kind {
-	case KindMarkdown:
-		raw, err := os.ReadFile(path)
-		if err != nil {
+	case KindImage:
+		if _, err := os.Stat(path); err != nil {
 			return nil, err
 		}
-		txt, enc := textdoc.DetectAndDecode(raw)
-		doc.Encoding = enc
-		doc.Editor = newTextEditor(path, txt)
-		doc.MDMode = 0 // Typora Live Preview by default
-
-	case KindTXT, KindCode:
-		info, err := os.Stat(path)
-		if err != nil {
-			return nil, err
-		}
-		if info.Size() >= textdoc.LargeFileThreshold {
-			idx, err := textdoc.OpenLargeText(path)
+		doc.picture = &pictureView{fit: true}
+	case KindMarkdown, KindTXT, KindCode, KindHTML, KindJSON:
+		if kind != KindMarkdown && kind != KindJSON {
+			doc.logView = strings.EqualFold(filepath.Ext(path), ".log")
+			if doc.logView {
+				doc.lines, doc.mono, doc.SoftWrap = true, true, false
+			}
+			info, err := os.Stat(path)
 			if err != nil {
 				return nil, err
 			}
-			doc.LargeText = idx
-			doc.Encoding = idx.Encoding()
-			if kind == KindCode {
-				doc.CodeLang = editor.LanguageFor(path).Name
-				doc.CodeReadOnly = true
-			}
-		} else {
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				return nil, err
-			}
-			txt, enc := textdoc.DetectAndDecode(raw)
-			doc.Encoding = enc
-			doc.Editor = newTextEditor(path, txt)
-			if lang := doc.Editor.Buffer.Language(); lang != nil {
-				doc.configureCode(lang, true)
+			if info.Size() >= textdoc.LargeFileThreshold {
+				// A large download with a missing extension can be a photo.
+				// Check the signature before mapping and indexing it as text.
+				f, err := os.Open(path)
+				if err != nil {
+					return nil, err
+				}
+				var header [12]byte
+				n, _ := f.Read(header[:])
+				f.Close()
+				if pictureHeader(header[:n]) {
+					doc.Kind, doc.picture = KindImage, &pictureView{fit: true}
+					break
+				}
+				idx, err := textdoc.OpenLargeText(path)
+				if err != nil {
+					return nil, err
+				}
+				doc.LargeText = idx
+				doc.Encoding = idx.Encoding()
+				if lang := editor.LanguageFor(path); lang != nil && kind != KindTXT {
+					doc.CodeLang = lang.Name
+				}
+				break
 			}
 		}
-
-	case KindJSON:
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
-		txt, enc := textdoc.DetectAndDecode(raw)
-		doc.Encoding = enc
-		doc.Editor = newTextEditor(path, txt)
-		doc.JSONValid = true
-
-	case KindHTML:
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return nil, err
+		if pictureHeader(raw) {
+			doc.Kind, doc.picture = KindImage, &pictureView{fit: true}
+			break
 		}
 		txt, enc := textdoc.DetectAndDecode(raw)
 		doc.Encoding = enc
 		doc.Editor = newTextEditor(path, txt)
-		doc.HTMLViewMode = 0 // Native zero-browser preview by default
+		switch kind {
+		case KindJSON:
+			doc.JSONValid = true
+		case KindTXT, KindCode, KindHTML:
+			if !doc.logView && (kind == KindHTML || kind == KindCode || doc.Editor.Buffer.Language() != nil) {
+				doc.configureCode()
+			}
+		}
 
 	case KindWord:
 		wd, err := word.OpenDOCX(path)
@@ -444,7 +487,7 @@ func NewBlankTab(id int, kind DocKind) *TabDoc {
 		doc.Deck = ppt.NewBlankDeck()
 	case KindCode:
 		doc.Editor = newTextEditor(doc.Title, "")
-		doc.configureCode(doc.Editor.Buffer.Language(), false)
+		doc.configureCode()
 	case KindTXT:
 		doc.Editor = newTextEditor(doc.Title, "")
 	case KindJSON:
@@ -452,7 +495,7 @@ func NewBlankTab(id int, kind DocKind) *TabDoc {
 		doc.JSONValid = true
 	case KindHTML:
 		doc.Editor = newTextEditor(doc.Title, "")
-		doc.HTMLViewMode = 1 // Source mode so the user can start typing immediately
+		doc.configureCode()
 	}
 	return doc
 }
@@ -483,7 +526,7 @@ func NewSampleTab(id int, kind DocKind) *TabDoc {
 	case KindCode:
 		doc.Title = "hello.go"
 		doc.Editor = newTextEditor(doc.Title, "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"Hello, world!\")\n}\n")
-		doc.configureCode(doc.Editor.Buffer.Language(), false)
+		doc.configureCode()
 	case KindTXT:
 		doc.Title = "Notes.txt"
 		doc.Editor = newTextEditor("Notes.txt", "Silkpane Plain Text — Zero distractions, instant open for GB-scale logs.\n\nPress ⌘K to open the Command Palette, or ⌘⇧L to toggle the sidebar.\n")
@@ -494,18 +537,29 @@ func NewSampleTab(id int, kind DocKind) *TabDoc {
 	case KindHTML:
 		doc.Title = "article.html"
 		doc.Editor = newTextEditor("article.html", sampleHTML)
-		doc.HTMLViewMode = 0
+		doc.configureCode()
 	}
 	return doc
 }
 
+func (d *TabDoc) canSave() bool {
+	return d != nil && d.Kind != KindPDF && d.LargeText == nil && (d.Kind != KindImage || d.Editor != nil)
+}
+
+func (d *TabDoc) canExport() bool {
+	return d != nil && d.Kind != KindPDF && d.Kind != KindImage
+}
+
 // Save writes the active document atomically to path.
 func (d *TabDoc) Save(path string) error {
+	if d.Kind == KindImage && d.Editor == nil {
+		return fmt.Errorf("image previews cannot overwrite files")
+	}
 	if path == "" {
 		return fmt.Errorf("empty save path")
 	}
 	switch d.Kind {
-	case KindCode:
+	case KindCode, KindHTML, KindImage: // Only an SVG with its source editor can reach here.
 		if d.Editor == nil {
 			return fmt.Errorf("read-only large file mode")
 		}
@@ -538,12 +592,24 @@ func (d *TabDoc) Save(path string) error {
 		}
 		d.Editor.Buffer.MarkSaved()
 		d.Path, d.Title, d.Dirty = path, filepath.Base(path), false
+		if d.picture != nil && pictureExt(path) != "svg" {
+			d.picture.release()
+			d.Kind, d.picture = KindCode, nil
+		}
 		return nil
-	case KindMarkdown, KindTXT, KindJSON, KindHTML:
+	case KindMarkdown, KindTXT, KindJSON:
 		if d.Editor == nil {
 			return fmt.Errorf("read-only large file mode")
 		}
-		if err := osutil.WriteFileAtomic(path, []byte(d.Editor.Buffer.String()), 0o644); err != nil {
+		var buf bytes.Buffer
+		if _, err := d.Editor.Buffer.WriteTo(&buf); err != nil {
+			return err
+		}
+		data, err := textdoc.Encode(buf.Bytes(), d.Encoding)
+		if err != nil {
+			return err
+		}
+		if err := osutil.WriteFileAtomic(path, data, 0o644); err != nil {
 			return err
 		}
 		d.Editor.Buffer.MarkSaved()
@@ -603,10 +669,7 @@ func (d *TabDoc) ExportPDF(outPath string) error {
 	case KindMarkdown:
 		blocks := mdeng.ToExportBlocks(d.Editor.Buffer.String())
 		return export.ExportDocumentPDF(outPath, d.Title, blocks)
-	case KindHTML:
-		blocks := textdoc.HTMLToExportBlocks(d.Editor.Buffer.String())
-		return export.ExportDocumentPDF(outPath, d.Title, blocks)
-	case KindCode:
+	case KindCode, KindHTML:
 		if d.Editor != nil {
 			snap := d.Editor.Buffer.Snapshot()
 			return export.ExportCodePDF(outPath, snap.LineCount(), snap.Line)
@@ -695,23 +758,14 @@ const sampleJSON = `[
 ]`
 
 const sampleHTML = `<!doctype html>
-<html>
-<head><meta charset="utf-8"><title>Silkpane Zero-Browser HTML Preview</title></head>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Reading list</title>
+</head>
 <body>
-  <h1>Zero-Browser HTML5 Rendering</h1>
-  <p>Silkpane renders HTML documents natively on the GPU using Go's official <b>golang.org/x/net/html</b> parser — zero Chromium, zero WebView RAM tax, zero script execution risk.</p>
-  <blockquote>Press ⌘K to convert this HTML document into clean Markdown or export directly to a vector PDF.</blockquote>
-  <h2>Key Advantages</h2>
-  <ul>
-    <li>Instant cold open in under 10 milliseconds</li>
-    <li>Safe sandboxed reading without executing untrusted scripts</li>
-    <li>Switch between Native Preview, Raw Source, and Split mode anytime</li>
-  </ul>
-  <table>
-    <tr><th>Feature</th><th>Silkpane HTML</th><th>Browser Engine</th></tr>
-    <tr><td>Binary Overhead</td><td>~200 KB</td><td>120+ MB</td></tr>
-    <tr><td>Idle Memory</td><td>~20 MB</td><td>300+ MB</td></tr>
-  </table>
+  <h1>Reading list</h1>
+  <p>Bring a <strong>favorite passage</strong> to our next meeting.</p>
 </body>
 </html>`
 
@@ -727,22 +781,11 @@ func (d *TabDoc) refreshStructure() {
 	case KindMarkdown:
 		// Rebuild lazily when the outline is visible.
 		d.headings = nil
-	case KindHTML:
-		_, d.HTMLBlocks = textdoc.ParseHTML(d.Editor.Buffer.String())
 	case KindJSON:
 		src := d.Editor.Buffer.String()
-		d.JSONTree = nil
-		d.JSONErrMsg = ""
-		if strings.TrimSpace(src) == "" {
-			d.JSONValid = true
-		} else {
-			ok, line, col, msg := textdoc.ValidateJSON(src)
-			d.JSONValid = ok
-			if ok {
-				d.JSONTree = textdoc.BuildJSONTree(src, 3000)
-			} else {
-				d.JSONErrMsg = fmt.Sprintf("Syntax error at Ln %d, Col %d: %s", line, col, msg)
-			}
+		d.rebuildJSON(src)
+		if !d.structureReady && d.JSONViewMode == 0 {
+			d.focusEditor = true
 		}
 	default:
 		return

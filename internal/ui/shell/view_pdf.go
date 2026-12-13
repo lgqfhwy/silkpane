@@ -52,63 +52,35 @@ func (a *App) renderPDFView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 		nativeReady = a.pdfHost.attach(doc.ID, doc.PDFNative, a.refreshWindow)
 	}
 
-	var nPages, curPage int
-	var scale float64
 	if nativeReady {
 		if doc.PDFFindQuery != doc.PDFNative.searchApplied {
 			a.pdfHost.startSearch(doc.PDFNative, doc.PDFFindQuery)
 		}
-		nPages = doc.PDFNative.pageCount
-		curPage = doc.PDFNative.savedPage
-		scale = max(0.01, doc.PDFNative.savedScale)
-	} else {
-		if !fallbackPDFHasDoc(doc) {
-			return
-		}
-		if doc.PDFZoom < 0.25 {
-			doc.PDFZoom = 1.0
-		}
-		nPages = fallbackPDFPageCount(doc)
-		curPage = doc.PDFCurPage
-		scale = doc.PDFZoom
+	} else if !fallbackPDFHasDoc(doc) {
+		return
+	} else if doc.PDFZoom < .25 {
+		doc.PDFZoom = 1
 	}
 
 	ui.Column(c).Grow(1).FillWidth().Background(pal.DeskBg).Children(func() {
+		if nativeReady {
+			a.renderNativePDFView(c)
+		} else {
+			a.renderPDFBitmapCanvas(c, doc, pal)
+		}
 		findFocused := false
-		// Minimal PDF control bar: page indicator, zoom controls, search.
-		ui.Row(c).FillWidth().Padding(5, 14).Gap(6).AlignItems(ui.Center).
-			Background(pal.HeaderBg).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border).Children(func() {
-			pageNum := 0
-			if nPages > 0 {
-				pageNum = min(nPages, curPage+1)
-			}
-			ui.Textf(c, "Page %d / %d", pageNum, nPages).FontSize(12.5).Bold().TextColor(pal.Text)
-			ui.Box(c).Width(1).Height(16).Background(pal.Border).Margin(0, 4)
-
-			if ui.Button(c.Key("pdf-zm"), "−").Padding(2, 8).Clicked() {
-				a.PDFZoomOut()
-			}
-			ui.Textf(c, "%.0f%%", scale*100).FontSize(12).TextColor(pal.TextMuted)
-			if ui.Button(c.Key("pdf-zp"), "+").Padding(2, 8).Clicked() {
-				a.PDFZoomIn()
-			}
-
-			ui.Box(c).Grow(1)
-
-			if nativeReady {
+		if nativeReady && doc.findOpen {
+			floatingFind(c, pal).Children(func() {
 				inp := ui.TextInput(c.Key("pdf-find"), &doc.PDFFindQuery).
-					Label("Find in PDF").Search().Placeholder("Search… (⌘F)").Width(200)
+					Label("Find in PDF").Search().Placeholder("Search…").Grow(1).Width(0)
 				if doc.PDFFindFocus {
 					inp.Focus()
 					doc.PDFFindFocus = false
 				}
 				findFocused = inp.Focused()
-				if findFocused && c.Shortcut(0, ui.KeyEscape) {
-					doc.PDFFindQuery = ""
-					a.pdfHost.clearSearch(doc.PDFNative)
-					a.pdfHost.focusPDF(a.Win)
-				}
-				if inp.Submitted() {
+				if inp.Submitted() && c.Modifiers()&ui.Shift != 0 {
+					a.pdfHost.stepMatch(doc.PDFNative, -1)
+				} else if inp.Submitted() {
 					a.pdfHost.stepMatch(doc.PDFNative, 1)
 				}
 
@@ -121,19 +93,22 @@ func (a *App) renderPDFView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 						status = "…"
 					}
 					ui.Text(c, status).FontSize(11.5).TextColor(pal.TextMuted)
-					if ui.Button(c.Key("pdf-fprev"), "↑").Padding(2, 6).Disabled(cnt == 0).Clicked() {
+					if quiet(c, pal, "Previous match", "↑", false).Disabled(cnt == 0).Clicked() {
 						a.pdfHost.stepMatch(doc.PDFNative, -1)
 					}
-					if ui.Button(c.Key("pdf-fnext"), "↓").Padding(2, 6).Disabled(cnt == 0).Clicked() {
+					if quiet(c, pal, "Next match", "↓", false).Disabled(cnt == 0).Clicked() {
 						a.pdfHost.stepMatch(doc.PDFNative, 1)
 					}
-					if ui.Button(c.Key("pdf-fclr"), "×").Padding(2, 6).Clicked() {
-						doc.PDFFindQuery = ""
-						a.pdfHost.clearSearch(doc.PDFNative)
-					}
 				}
-			}
-		})
+				if quiet(c, pal, "Close search", "×", false).Clicked() || c.Shortcut(0, ui.KeyEscape) {
+					doc.findOpen = false
+					doc.PDFFindQuery = ""
+					a.pdfHost.clearSearch(doc.PDFNative)
+					a.pdfHost.focusPDF(a.Win)
+				}
+
+			})
+		}
 
 		// Keyboard shortcuts when the MyGo surface has focus (headless tests, search bar, non-macOS).
 		if !a.palette.Open {
@@ -157,11 +132,31 @@ func (a *App) renderPDFView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 			}
 		}
 
-		if nativeReady {
-			a.renderNativePDFView(c)
-			return
-		}
-
-		a.renderPDFBitmapCanvas(c, doc, pal)
 	})
+}
+
+func (a *App) pdfTools(c *ui.Context, d *TabDoc, p theme.Palette) {
+	native := d.PDFNative != nil
+	n, i, z := fallbackPDFPageCount(d), d.PDFCurPage, d.PDFZoom
+	if native {
+		n, i, z = d.PDFNative.pageCount, d.PDFNative.savedPage, d.PDFNative.savedScale
+	}
+	if n < 1 {
+		return
+	}
+	if quiet(c, p, "Pages", fmt.Sprintf("%d / %d", i+1, n), a.showSidebar && a.outlineOpen).Clicked() {
+		a.showSidebar = !(a.showSidebar && a.outlineOpen)
+		a.outlineOpen = a.showSidebar
+		a.searchOpen = false
+		a.fileFilter = ""
+	}
+	if quiet(c, p, "Zoom out", "−", false).Clicked() {
+		a.PDFZoomOut()
+	}
+	if quiet(c, p, "Actual size", fmt.Sprintf("%.0f%%", z*100), false).Clicked() {
+		a.PDFActualSize()
+	}
+	if quiet(c, p, "Zoom in", "+", false).Clicked() {
+		a.PDFZoomIn()
+	}
 }
