@@ -8,6 +8,7 @@ import (
 	"strings"
 	"structs"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -234,13 +235,14 @@ func pdfSetCursor(sel pdfSelID) {
 
 // nativePDFDoc owns a single macOS PDFDocument and its per-tab view/search state.
 type nativePDFDoc struct {
-	doc             objc.ID
-	path            string
-	pageCount       int
-	locked          bool
-	savedPage       int
-	savedScale      float64
-	savedAutoScales bool
+	doc                   objc.ID
+	path                  string
+	pageCount             int
+	locked                bool
+	savedPage             int
+	scrollTop, scrollLeft float64
+	savedScale            float64
+	savedAutoScales       bool
 
 	searchApplied string
 	searchGen     uint64
@@ -323,6 +325,7 @@ func (d *nativePDFDoc) matchCount() int { return len(d.matches) }
 
 // pdfHost owns the single window-level PDFView embedded directly via ui.NativeView.
 type pdfHost struct {
+	restoreAt    time.Time
 	view         objc.ID
 	active       *nativePDFDoc
 	docID        int
@@ -647,6 +650,7 @@ func (h *pdfHost) attach(docID int, nd *nativePDFDoc, onUpdate func()) bool {
 
 		h.resetPanState()
 		if h.active != nil {
+			h.recordPosition()
 			h.syncFromView()
 			h.removeFindObservers()
 			if h.active.doc != 0 {
@@ -655,6 +659,7 @@ func (h *pdfHost) attach(docID int, nd *nativePDFDoc, onUpdate func()) bool {
 			h.active.searching = false
 		}
 		h.active = nd
+		h.restoreAt = time.Now().Add(35 * time.Millisecond)
 		h.docID = docID
 		h.view.Send(pdfSels[sSetHighlightedSelections], objc.ID(0))
 		h.view.Send(pdfSels[sSetCurrentSelection], objc.ID(0))
@@ -686,6 +691,7 @@ func (h *pdfHost) detach() {
 		h.attaching = true
 		defer func() { h.attaching = false }()
 		h.resetPanState()
+		h.recordPosition()
 		h.syncFromView()
 		h.removeFindObservers()
 		if h.active.doc != 0 {
@@ -828,6 +834,7 @@ func (h *pdfHost) applyHighlightsLocked(nd *nativePDFDoc) {
 }
 
 func (h *pdfHost) selectCurrentMatchLocked(nd *nativePDFDoc) {
+	h.restoreAt = time.Time{}
 	if h.view == 0 || len(nd.matches) == 0 {
 		return
 	}
@@ -887,6 +894,67 @@ func (h *pdfHost) focusPDF(win *mygo.Window) {
 
 const supportsNativePDFHost = true
 
+// PDFKit lays out the document view after it is attached to the window.
+// Keep an offset from the top, independent of the NSView coordinate system.
+func (h *pdfHost) recordPosition() {
+	if !h.restoreAt.IsZero() {
+		return
+	}
+	_, clip, doc := h.findScrollViews()
+	if clip == 0 || doc == 0 {
+		return
+	}
+	b := pdfMsgRect(clip, pdfSels[sBounds])
+	y := b.Y
+	if !objc.Send[bool](doc, pdfSels[sIsFlipped]) {
+		y = pdfMsgRect(doc, pdfSels[sFrame]).H - b.H - b.Y
+	}
+	h.active.scrollTop = max(0, y)
+	h.active.scrollLeft = max(0, b.X)
+}
+
+func (h *pdfHost) restorePosition() {
+	scroll, clip, doc := h.findScrollViews()
+	if scroll == 0 || clip == 0 || doc == 0 {
+		return
+	}
+	b := pdfMsgRect(clip, pdfSels[sBounds])
+	f := pdfMsgRect(doc, pdfSels[sFrame])
+	if b.H <= 0 || f.H <= 0 {
+		return
+	}
+	b.X, b.Y = h.active.scrollLeft, h.active.scrollTop
+	if !objc.Send[bool](doc, pdfSels[sIsFlipped]) {
+		b.Y = f.H - b.H - b.Y
+	}
+	b = pdfMsgCRect(clip, pdfSels[sConstrainBoundsRect], b)
+	clip.Send(pdfSels[sScrollToPoint], pdfPoint{X: b.X, Y: b.Y})
+	scroll.Send(pdfSels[sReflectScrolledClipView], clip)
+	h.restoreAt = time.Time{}
+	h.syncFromView()
+}
+
+func (h *pdfHost) goPage(i int) {
+	if h.active == nil || i < 0 || i >= h.active.pageCount {
+		return
+	}
+	if pg := h.active.doc.Send(pdfSels[sPageAtIndex], uintptr(i)); pg != 0 {
+		h.restoreAt = time.Time{}
+		h.view.Send(pdfSels[sGoToPage], pg)
+	}
+}
+
 func (a *App) renderNativePDFView(c *ui.Context) {
 	ui.NativeView(c.Key("pdf-native"), &a.pdfHost).Grow(1).FillWidth()
+	h := &a.pdfHost
+	if !h.restoreAt.IsZero() {
+		if delay := time.Until(h.restoreAt); delay > 0 {
+			c.After(delay)
+			return
+		}
+		withPDFPool(h.restorePosition)
+		if !h.restoreAt.IsZero() {
+			c.After(50 * time.Millisecond)
+		}
+	}
 }

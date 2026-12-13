@@ -1050,6 +1050,20 @@ func parseGraphicFrameNode(gf *xmlNode, theme *themeContext, allocID func() int,
 				cell.BorderT = parseTableBorder(tcPr.child("lnT"), theme)
 				cell.BorderB = parseTableBorder(tcPr.child("lnB"), theme)
 			}
+			// The built-in medium table style uses light text in its first row.
+			// Explicit character and paragraph colors always take precedence.
+			if props := tblNode.child("tblPr"); i == 0 && props != nil && props.attrVal("firstRow") == "1" &&
+				props.child("tableStyleId") != nil && strings.EqualFold(props.child("tableStyleId").Text, "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}") &&
+				cell.HasFill && cell.FillAlpha >= 200 && tcNode.child("txBody") != nil && tcNode.child("txBody").find("solidFill") == nil {
+				rgb := cell.FillRGB
+				if int(rgb[0])*3+int(rgb[1])*6+int(rgb[2]) < 1200 {
+					for _, para := range cell.Paragraphs {
+						for j := range para.Runs {
+							para.Runs[j].RGB = [3]uint8{255, 255, 255}
+						}
+					}
+				}
+			}
 			row.Cells = append(row.Cells, cell)
 		}
 		tbl.Rows = append(tbl.Rows, row)

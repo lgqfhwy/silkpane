@@ -12,13 +12,15 @@ import (
 
 // JSONNode represents a node in the collapsible JSON Tree View.
 type JSONNode struct {
-	Key      string
-	Path     string
-	Summary  string
-	Value    string
-	Type     gjson.Type
-	Expanded bool
-	Children []*JSONNode
+	Raw       string
+	Truncated bool
+	Key       string
+	Path      string
+	Summary   string
+	Value     string
+	Type      gjson.Type
+	Expanded  bool
+	Children  []*JSONNode
 }
 
 // FormatJSON pretty-prints JSON with 2-space indentation using zero-reflection tidwall/pretty.
@@ -78,7 +80,7 @@ func offsetToLineCol(s string, off int) (line, col int) {
 	if off > len(s) {
 		off = len(s)
 	}
-	for i := 0; i < off; i++ {
+	for i := 0; i < off-1; i++ {
 		if s[i] == '\n' {
 			line++
 			col = 1
@@ -103,6 +105,7 @@ func buildNode(key, path string, r gjson.Result, depth int, count *int, maxNodes
 	*count++
 	node := &JSONNode{
 		Key:      key,
+		Raw:      r.Raw,
 		Path:     path,
 		Type:     r.Type,
 		Expanded: depth < 2,
@@ -112,23 +115,31 @@ func buildNode(key, path string, r gjson.Result, depth int, count *int, maxNodes
 		var children []*JSONNode
 		r.ForEach(func(k, v gjson.Result) bool {
 			if *count >= maxNodes {
+				node.Truncated = true
 				return false
 			}
 			ks := k.String()
-			cp := path + "." + ks
+			component := gjson.Escape(ks)
+			cp := path + "." + component
 			if path == "$" {
-				cp = ks
+				cp = component
 			}
 			children = append(children, buildNode(ks, cp, v, depth+1, count, maxNodes))
 			return true
 		})
 		node.Children = children
+		for _, child := range children {
+			if child.Truncated {
+				node.Truncated = true
+			}
+		}
 		node.Summary = fmt.Sprintf("{%d keys}", len(children))
 	case r.IsArray():
 		var children []*JSONNode
 		idx := 0
 		r.ForEach(func(_, v gjson.Result) bool {
 			if *count >= maxNodes {
+				node.Truncated = true
 				return false
 			}
 			ks := fmt.Sprintf("[%d]", idx)
@@ -141,6 +152,11 @@ func buildNode(key, path string, r gjson.Result, depth int, count *int, maxNodes
 			return true
 		})
 		node.Children = children
+		for _, child := range children {
+			if child.Truncated {
+				node.Truncated = true
+			}
+		}
 		node.Summary = fmt.Sprintf("[%d items]", len(children))
 	case r.Type == gjson.String:
 		node.Value = fmt.Sprintf("%q", r.String())
@@ -160,18 +176,21 @@ func JSONArrayToTable(src string) (headers []string, rows [][]string, ok bool) {
 		return nil, nil, false
 	}
 	keySet := map[string]bool{}
+	valid := true
 	var objs []gjson.Result
 	root.ForEach(func(_, item gjson.Result) bool {
-		if item.IsObject() {
-			objs = append(objs, item)
-			item.ForEach(func(k, _ gjson.Result) bool {
-				keySet[k.String()] = true
-				return true
-			})
+		if !item.IsObject() {
+			valid = false
+			return false
 		}
+		objs = append(objs, item)
+		item.ForEach(func(k, _ gjson.Result) bool {
+			keySet[k.String()] = true
+			return true
+		})
 		return true
 	})
-	if len(objs) == 0 || len(keySet) == 0 {
+	if !valid || len(objs) == 0 || len(keySet) == 0 {
 		return nil, nil, false
 	}
 	headers = make([]string, 0, len(keySet))
@@ -182,12 +201,11 @@ func JSONArrayToTable(src string) (headers []string, rows [][]string, ok bool) {
 	rows = make([][]string, 0, len(objs))
 	for _, obj := range objs {
 		row := make([]string, len(headers))
-		for i, h := range headers {
-			v := obj.Get(h)
-			if v.Exists() {
-				row[i] = v.String()
-			}
-		}
+		obj.ForEach(func(k, v gjson.Result) bool {
+			i := sort.SearchStrings(headers, k.String())
+			row[i] = v.String()
+			return true
+		})
 		rows = append(rows, row)
 	}
 	return headers, rows, true

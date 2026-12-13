@@ -173,7 +173,7 @@ func selectCell(d *TabDoc, sh *ppt.Shape, px, py float32) {
 
 func (a *App) pptCanvas(c *ui.Context, d *TabDoc, s *ppt.Slide, pal theme.Palette, scale, w, h float32) {
 	stage := ui.Box(c.Key("ppt-stage")).Width(w).Height(h).Focusable().Label("Slide canvas").Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Shadow(r, 4, 0, 8, 24, 0, ui.RGBA(0, 0, 0, .12))
+		p.Shadow(r, 0, 0, 2, 7, 0, ui.RGBA(0, 0, 0, .14))
 		drawSlideStage(p, r, s, d.SlideImages, scale, d.SelShapeID, d.ActiveGuides, pal, false)
 		if sh := s.FindShape(d.SelShapeID); sh != nil && sh.Kind == ppt.ShapeTable {
 			rect := canvasRect(shapeRect(sh), r, scale)

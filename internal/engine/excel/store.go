@@ -137,6 +137,7 @@ func (v CellValue) Display() string {
 
 // Sheet holds sparse columnar tiles, formulas, column widths, and view freeze metadata.
 type Sheet struct {
+	Hidden, HasDrawing               bool
 	geometry                         uint64
 	Merges                           []MergeRange
 	shared                           map[tileKey]bool // snapshot tiles that must be copied before writing
@@ -209,6 +210,7 @@ func (s *Sheet) UsedCols() int { return s.maxCol + 1 }
 // Workbook is the root spreadsheet document containing multiple sheets, shared string pool,
 // lossless OPC package, and incremental DAG formula calculation engine.
 type Workbook struct {
+	OtherSheets        bool
 	StyleTable         []CellStyle
 	styleIDs           map[CellStyle]uint16
 	originalStyles     []byte

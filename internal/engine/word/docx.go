@@ -3,7 +3,7 @@
 // third-party DOCX dependencies.
 //
 // It converts bidirectionally to github.com/egoist/mygo/ui/richtext.Text for
-// Typora-style Flow Mode editing, supports A4 Paginated Print View, Markdown
+// editing on paper, Markdown
 // conversion, and pure-Go vector PDF export.
 package word
 
@@ -28,11 +28,37 @@ type Document struct {
 	Dirty     bool
 }
 
+// PageLayout is the document's final section geometry in device-independent pixels.
+type PageLayout struct{ Width, Height, Left, Right, Top, Bottom float32 }
+
+// PageLayout uses the same default A4 paper as a new document. Word stores
+// page dimensions and margins in twentieths of a point (15 per DIP).
+func (d *Document) PageLayout() PageLayout {
+	var section *element
+	if d.source != nil {
+		section = d.source.body.child("sectPr")
+	}
+	if d.RawSectPr != section.xml() {
+		section, _ = readXML(d.RawSectPr)
+	}
+	measure := func(n *element, attr string, fallback, minimum int) float32 {
+		v, err := strconv.Atoi(n.attr(attr))
+		if err != nil || v < minimum || v > 31680 {
+			v = fallback
+		}
+		return float32(v) / 15
+	}
+	size, m := section.child("pgSz"), section.child("pgMar")
+	w, h := measure(size, "w", 11906, 1440), measure(size, "h", 16838, 1440)
+	margin := func(side string, extent float32) float32 { return min(measure(m, side, 1440, 0), extent*.45) }
+	return PageLayout{Width: w, Height: h, Left: margin("left", w), Right: margin("right", w), Top: margin("top", h), Bottom: margin("bottom", h)}
+}
+
 // NewDocument creates an empty Word document.
 func NewDocument() *Document {
 	return &Document{
 		Pkg:  ooxml.NewPackage(),
-		Text: richtext.TextOf(richtext.Paragraph{Style: richtext.ParagraphStyle{Heading: 1}}),
+		Text: richtext.TextOf(richtext.Paragraph{}),
 	}
 }
 

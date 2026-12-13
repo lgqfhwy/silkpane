@@ -402,6 +402,7 @@ func TestSidebarNewFileCommitsPendingCell(t *testing.T) {
 	a.OpenFolder(dir)
 	a.OpenPath(path)
 	tt := ui.NewTester(a.View, 1400, 720)
+	sidebarClick(t, tt, "Table")
 	sidebarClick(t, tt, "Formula bar")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("changed")
@@ -585,9 +586,10 @@ func TestSidebarFiles(t *testing.T) {
 	}
 	sidebarClick(t, tt, "Slides")
 	sidebarClick(t, tt, "Slide 2")
-	if a.activeDoc().SlideIdx != 1 || !a.showSidebar || !a.activeDoc().ShowSlides {
-		t.Fatal("slide strip interfered with Files")
+	if a.activeDoc().SlideIdx != 1 || !a.showSidebar || a.activeDoc().ShowSlides {
+		t.Fatal("temporary slide strip interfered with Files")
 	}
+	sidebarClick(t, tt, "Slides")
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
 	if !tt.HasText("Slide 2") || tt.HasText("Resize sidebar") {
 		t.Fatal("hiding Files also hid the slide strip")
@@ -1322,7 +1324,7 @@ func TestFullWidthDocumentScrolling(t *testing.T) {
 			doc := app.activeDoc()
 			body, _ := tt.Find("Document area")
 			start, _ := tt.Find("Code editor")
-			if start.X != (w-860)/2+36 || start.W != 860-72 || start.Y != body.Y+24 {
+			if start.X != (w-readingWidth)/2 || start.W != readingWidth || start.Y != body.Y+24 {
 				t.Fatalf("writing column %+v in viewport %+v", start, body)
 			}
 			// Drag the actual scrollbar thumb at the window edge.

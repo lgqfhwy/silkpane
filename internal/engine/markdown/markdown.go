@@ -1,26 +1,18 @@
 // Package markdown implements Markdown AST analysis, outline extraction,
-// CJK-aware word counting, and lossless export pipelines powered by yuin/goldmark.
+// CJK-aware word counting, and document export.
 package markdown
 
 import (
 	"bytes"
+	"strconv"
 	"strings"
 	"unicode"
 
+	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
-	extast "github.com/yuin/goldmark/extension/ast"
-	"github.com/yuin/goldmark/text"
 
 	"github.com/lgqfhwy/silkpane/internal/core/export"
-)
-
-var mdParser = goldmark.New(
-	goldmark.WithExtensions(
-		extension.GFM,
-		extension.Typographer,
-	),
 )
 
 // Heading represents an entry in the Typora-style document outline sidebar.
@@ -37,58 +29,20 @@ type Stats struct {
 	Lines int
 }
 
-// ExtractOutline walks the goldmark AST and extracts headings with exact 0-based line numbers.
+// ExtractOutline uses the preview parser so hidden markup, fences and
+// heading levels match the rendered document. Scan each source byte once.
 func ExtractOutline(src string) []Heading {
-	if src == "" {
-		return nil
-	}
-	raw := []byte(src)
-	doc := mdParser.Parser().Parse(text.NewReader(raw))
-
-	// Precompute line starts only when headings exist.
-	var lineStarts []int
-	byteToLine := func(off int) int {
-		if lineStarts == nil {
-			lineStarts = make([]int, 1, 64)
-			lineStarts[0] = 0
-			for i := 0; i < len(raw); i++ {
-				if raw[i] == '\n' {
-					lineStarts = append(lineStarts, i+1)
-				}
-			}
-		}
-		lo, hi := 0, len(lineStarts)-1
-		for lo < hi {
-			mid := (lo + hi + 1) / 2
-			if lineStarts[mid] <= off {
-				lo = mid
-			} else {
-				hi = mid - 1
-			}
-		}
-		return lo
-	}
-
+	doc := parser.Parse(src)
 	var out []Heading
-	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if !entering {
-			return ast.WalkContinue, nil
+	line, at := 0, 0
+	for i := 1; i < doc.Len(); i++ {
+		b := doc.Block(i)
+		if b.Kind == parser.Heading {
+			line += strings.Count(src[at:b.Start], "\n")
+			at = b.Start
+			out = append(out, Heading{Level: b.Level, Text: blockText(doc, i), Line: line})
 		}
-		if h, ok := n.(*ast.Heading); ok {
-			title := strings.TrimSpace(extractNodeText(h, raw))
-			line := 0
-			if h.Lines().Len() > 0 {
-				line = byteToLine(h.Lines().At(0).Start)
-			}
-			out = append(out, Heading{
-				Level: h.Level,
-				Text:  title,
-				Line:  line,
-			})
-			return ast.WalkSkipChildren, nil
-		}
-		return ast.WalkContinue, nil
-	})
+	}
 	return out
 }
 
@@ -139,6 +93,7 @@ func isCJK(r rune) bool {
 
 // ToHTML converts Markdown source into a clean, Typora-styled standalone HTML document.
 func ToHTML(title, src string) (string, error) {
+	mdParser := goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Typographer))
 	var body bytes.Buffer
 	if err := mdParser.Convert([]byte(src), &body); err != nil {
 		return "", err
@@ -159,121 +114,67 @@ func ToHTML(title, src string) (string, error) {
 
 // ToExportBlocks converts Markdown AST into structured layout blocks for vector PDF or DOCX export.
 func ToExportBlocks(src string) []export.Block {
-	raw := []byte(src)
-	doc := mdParser.Parser().Parse(text.NewReader(raw))
+	doc := parser.Parse(src)
 	var blocks []export.Block
-
-	for child := doc.FirstChild(); child != nil; child = child.NextSibling() {
-		switch n := child.(type) {
-		case *ast.Heading:
-			blocks = append(blocks, export.Block{
-				Heading: n.Level,
-				Text:    strings.TrimSpace(extractNodeText(n, raw)),
-				Bold:    true,
-			})
-		case *ast.Paragraph:
-			txt := strings.TrimSpace(extractNodeText(n, raw))
-			if txt != "" {
-				blocks = append(blocks, export.Block{Text: txt})
+	for i := range doc.Children(0) {
+		b := doc.Block(i)
+		switch b.Kind {
+		case parser.Heading, parser.Paragraph, parser.Quote:
+			text := blockText(doc, i)
+			if text != "" {
+				blocks = append(blocks, export.Block{Heading: b.Level, Text: text, Bold: b.Kind == parser.Heading, Quote: b.Kind == parser.Quote})
 			}
-		case *ast.FencedCodeBlock:
-			var sb strings.Builder
-			for i := 0; i < n.Lines().Len(); i++ {
-				seg := n.Lines().At(i)
-				sb.Write(seg.Value(raw))
-			}
-			blocks = append(blocks, export.Block{
-				Text: strings.TrimRight(sb.String(), "\n"),
-				Code: true,
-			})
-		case *ast.CodeBlock:
-			var sb strings.Builder
-			for i := 0; i < n.Lines().Len(); i++ {
-				seg := n.Lines().At(i)
-				sb.Write(seg.Value(raw))
-			}
-			blocks = append(blocks, export.Block{
-				Text: strings.TrimRight(sb.String(), "\n"),
-				Code: true,
-			})
-		case *ast.Blockquote:
-			txt := strings.TrimSpace(extractNodeText(n, raw))
-			if txt != "" {
-				blocks = append(blocks, export.Block{Text: txt, Quote: true})
-			}
-		case *ast.List:
-			idx := 1
-			for item := n.FirstChild(); item != nil; item = item.NextSibling() {
+		case parser.CodeBlock, parser.MathBlock:
+			blocks = append(blocks, export.Block{Text: strings.TrimRight(doc.Lines(i), "\n"), Code: true})
+		case parser.List:
+			number := b.Number
+			for item := range doc.Children(i) {
 				prefix := "•"
-				if n.IsOrdered() {
-					prefix = string(rune('0'+idx%10)) + "."
-					if idx >= 10 {
-						prefix = strings.TrimSpace(extractListNum(idx))
-					}
+				if b.Ordered {
+					prefix = strconv.Itoa(number) + "."
+					number++
 				}
-				blocks = append(blocks, export.Block{
-					List: prefix,
-					Text: strings.TrimSpace(extractNodeText(item, raw)),
-				})
-				idx++
+				blocks = append(blocks, export.Block{List: prefix, Text: blockText(doc, item)})
 			}
-		case *extast.Table:
-			var rows [][]string
-			for row := n.FirstChild(); row != nil; row = row.NextSibling() {
-				var cols []string
-				for cell := row.FirstChild(); cell != nil; cell = cell.NextSibling() {
-					cols = append(cols, strings.TrimSpace(extractNodeText(cell, raw)))
+		case parser.Table:
+			var table [][]string
+			for row := range doc.Children(i) {
+				var cells []string
+				for cell := range doc.Children(row) {
+					cells = append(cells, blockText(doc, cell))
 				}
-				if len(cols) > 0 {
-					rows = append(rows, cols)
-				}
+				table = append(table, cells)
 			}
-			if len(rows) > 0 {
-				blocks = append(blocks, export.Block{Table: rows})
-			}
+			blocks = append(blocks, export.Block{Table: table})
 		}
 	}
 	return blocks
 }
 
-func extractListNum(n int) string {
-	var buf [16]byte
-	i := len(buf)
-	buf[i-1] = '.'
-	i--
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(buf[i:])
-}
-
-func extractNodeText(n ast.Node, src []byte) string {
-	var sb strings.Builder
-	_ = ast.Walk(n, func(cur ast.Node, entering bool) (ast.WalkStatus, error) {
-		if !entering {
-			return ast.WalkContinue, nil
-		}
-		switch t := cur.(type) {
-		case *ast.Text:
-			sb.Write(t.Segment.Value(src))
-			if t.SoftLineBreak() || t.HardLineBreak() {
-				sb.WriteByte(' ')
+// Inline nodes are already in document order, including link captions.
+func blockText(doc *parser.Document, i int) string {
+	var out strings.Builder
+	for j := i; j < doc.Block(i).Next; j++ {
+		switch doc.Block(j).Kind {
+		case parser.Heading, parser.Paragraph, parser.TableCell:
+			if out.Len() > 0 {
+				out.WriteByte(' ')
 			}
-		case *ast.CodeSpan:
-			for c := t.FirstChild(); c != nil; c = c.NextSibling() {
-				if tx, ok := c.(*ast.Text); ok {
-					sb.Write(tx.Segment.Value(src))
+			for _, in := range doc.Inlines(j) {
+				switch in.Kind {
+				case parser.LineBreak, parser.SoftBreak:
+					out.WriteByte(' ')
+				case parser.HTML:
+					continue
+				default:
+					out.WriteString(in.Text)
 				}
 			}
-			return ast.WalkSkipChildren, nil
-		case *ast.String:
-			sb.Write(t.Value)
+		case parser.CodeBlock, parser.MathBlock:
+			out.WriteString(doc.Lines(j))
 		}
-		return ast.WalkContinue, nil
-	})
-	return sb.String()
+	}
+	return strings.TrimSpace(out.String())
 }
 
 func htmlEscape(s string) string {

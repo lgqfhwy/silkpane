@@ -72,7 +72,7 @@ func (a *App) OpenFolder(dir string) {
 		}
 	}
 	if err != nil {
-		a.statusNote = err.Error()
+		a.fail(err.Error())
 		a.refreshWindow()
 		return
 	}
@@ -351,7 +351,7 @@ func (a *App) newWorkspaceFile() {
 			err = f.Close()
 		}
 		if err != nil {
-			a.statusNote = err.Error()
+			a.fail(err.Error())
 			return
 		}
 		a.fileFilter = ""

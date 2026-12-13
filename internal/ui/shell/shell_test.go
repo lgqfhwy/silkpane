@@ -71,7 +71,7 @@ func TestFullUIAllViews(t *testing.T) {
 	tt.Type("theme")
 	tt.Frame()
 	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleOption {
+		if node.Role == ui.RoleOption && strings.Contains(strings.ToLower(node.Name), "theme") {
 			t.Fatalf("unexpected theme command %q", node.Name)
 		}
 	}
@@ -136,12 +136,12 @@ func TestWindowChrome(t *testing.T) {
 		if header.Y != barH || header.H != 34 || mode.X != 10 || search.X+search.W != side.W-10 || mode.Y+mode.H/2 != header.Y+17 || mode.Y != search.Y || heading.Y+heading.H/2 != header.Y+17 || heading.X+heading.W/2 != side.W/2 {
 			t.Fatalf("FILES heading %+v is off center in %+v", heading, side)
 		}
-		footer, status := bounds("Workspace footer"), bounds("Document status bar")
-		if footer != (ui.Rect{Y: h - 30, W: panel.W - 1, H: 30}) || status != (ui.Rect{X: panel.W, Y: h - 30, W: w - panel.W, H: 30}) {
-			t.Fatalf("bottom bars do not align: footer %+v, status %+v", footer, status)
+		footer := bounds("Workspace footer")
+		if footer != (ui.Rect{Y: h - 30, W: panel.W - 1, H: 30}) || tt.HasText("Document status bar") {
+			t.Fatalf("unexpected footer %+v", footer)
 		}
 		content := bounds("Document area")
-		if content != (ui.Rect{X: main.X, Y: barH + 26, W: main.W, H: status.Y - barH - 26}) {
+		if content != (ui.Rect{X: main.X, Y: barH + 26, W: main.W, H: h - barH - 26}) {
 			t.Fatalf("unexpected document area %+v", content)
 		}
 		clickCodeControl(t, tt, "▶ Present")
@@ -386,13 +386,16 @@ func TestCodeFiles(t *testing.T) {
 			}
 			defer doc.Close()
 			st := doc.Editor
-			if doc.Kind != shell.KindCode || doc.CodeLang != tc.lang || doc.DisplayBadge() != tc.badge || !doc.CodeReadOnly ||
-				st == nil || !st.ReadOnly || st.Buffer.Language().Name != tc.lang || st.NoFolding || st.Indent != editor.IndentDetect || st.LineNumbers != editor.LineNumbersOn {
+			if doc.Kind != shell.KindCode || doc.CodeLang != tc.lang || doc.DisplayBadge() != tc.badge ||
+				st == nil || st.ReadOnly || st.Buffer.Language().Name != tc.lang || st.NoFolding || st.Indent != editor.IndentDetect || st.LineNumbers != editor.LineNumbersOn {
 				t.Fatalf("incorrect code setup for %s (kind %v, language %q)", tc.name, doc.Kind, doc.CodeLang)
 			}
 			app.OpenPath(path)
 			tt.Frame()
-			for _, want := range []string{tc.lang, tc.badge, "Read-Only", "FILES"} {
+			if tt.HasText("Read-Only") || tt.HasText("Editing") || (tc.lang != tc.name && slices.Contains(tt.Texts(), tc.lang)) {
+				t.Fatal("redundant editor labels", tt.Texts())
+			}
+			for _, want := range []string{"FILES", "Source code"} {
 				if _, ok := tt.Find(want); !ok {
 					t.Fatalf("missing %q in %v", want, tt.Texts())
 				}
@@ -401,7 +404,8 @@ func TestCodeFiles(t *testing.T) {
 			tt.Type("2")
 			tt.Key(0, ui.KeyEnter)
 			tt.Frame()
-			clickCodeControl(t, tt, "Copy")
+			tt.Key(ui.Cmd, ui.KeyC)
+			tt.Frame()
 			if tt.Clipboard() != tc.declaration+"\n" {
 				t.Fatalf("clipboard = %q", tt.Clipboard())
 			}
@@ -429,8 +433,6 @@ func TestCodeEditingAndCommands(t *testing.T) {
 	app.ToggleSidebar()
 	tt := ui.NewTester(app.View, 1180, 780)
 	clickCodeControl(t, tt, "Source code")
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Type("blocked")
 	tt.Key(ui.Cmd, ui.KeyS)
 	assertFile := func(want string) {
 		t.Helper()
@@ -440,11 +442,17 @@ func TestCodeEditingAndCommands(t *testing.T) {
 		}
 	}
 	assertFile(src)
-	clickCodeControl(t, tt, "Soft Wrap")
-	if wrap, ok := tt.AccessByRole(ui.RoleToggleButton, "Soft Wrap"); !ok || !wrap.Checked {
+	clickCodeControl(t, tt, "Document actions")
+	if err := tt.ChooseMenuItem("Soft Wrap"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	clickCodeControl(t, tt, "Document actions")
+	if wrap, ok := tt.Access("Soft Wrap"); !ok || !wrap.Checked {
 		t.Fatal("soft wrap toggle did not turn on")
 	}
-	clickCodeControl(t, tt, "Find ("+ui.ShortcutText(ui.Cmd, ui.KeyF)+")")
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("run")
 	if field, ok := tt.AccessByRole(ui.RoleTextField, "Find"); !ok || field.Value != "run" {
 		t.Fatalf("find field = %+v, present %v", field, ok)
@@ -464,10 +472,6 @@ func TestCodeEditingAndCommands(t *testing.T) {
 	if !tt.HasText("Ln 1, Col 1") {
 		t.Fatalf("go to line shortcut did not jump: %v", tt.Texts())
 	}
-	clickCodeControl(t, tt, "Read-Only")
-	if !tt.HasText("Editing") {
-		t.Fatal("edit toggle did not change mode")
-	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("def café(): pass")
 	tt.Frame()
@@ -484,12 +488,6 @@ func TestCodeEditingAndCommands(t *testing.T) {
 	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o755) {
 		t.Fatalf("script permissions after save: %v, %v", info, err)
 	}
-	clickCodeControl(t, tt, "Editing")
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Type("blocked again")
-	app.SaveActive(false)
-	assertFile("\xef\xbb\xbfdef café(): pass")
-
 	doc, err := shell.OpenDocument(1, path, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -528,7 +526,7 @@ func TestCodePaletteAndFilePrecedence(t *testing.T) {
 	tt.Type("New Code File")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if !tt.HasText("Untitled.go") || !tt.HasText("Editing") || !tt.HasText("GO") {
+	if !tt.HasText("Untitled.go") || tt.HasText("Editing") || slices.Contains(tt.Texts(), "Go") || !tt.HasText("Ln 1, Col 1") {
 		t.Fatalf("blank code file missing: %v", tt.Texts())
 	}
 }
@@ -558,7 +556,7 @@ func TestLargeCodeBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer doc.Close()
-	if doc.Kind != shell.KindCode || doc.CodeLang != "Rust" || !doc.CodeReadOnly || doc.Editor != nil || doc.LargeText == nil {
+	if doc.Kind != shell.KindCode || doc.CodeLang != "Rust" || doc.Editor != nil || doc.LargeText == nil {
 		t.Fatal("expected read-only indexed Rust document")
 	}
 	if s := doc.LargeText.PreviewLine(1, 300); s != "//"+strings.Repeat("a", 297)+"…" {
@@ -572,7 +570,9 @@ func TestLargeCodeBoundary(t *testing.T) {
 	app.ToggleSidebar()
 	tt := ui.NewTester(app.View, 1180, 780)
 	tt.Frame()
-	if !tt.HasText("Rust · Read-Only") || !tt.HasText("Search lines") {
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Frame()
+	if _, ok := tt.Find("Search lines"); !ok || tt.HasText("Rust") {
 		t.Fatalf("large file canvas missing: %v", tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyW)
@@ -586,7 +586,7 @@ func TestLargeCodeBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer small.Close()
-	if small.Editor == nil || small.LargeText != nil || !small.CodeReadOnly {
+	if small.Editor == nil || small.LargeText != nil || small.Editor.ReadOnly {
 		t.Fatal("expected native editor immediately below the threshold")
 	}
 }
@@ -613,7 +613,9 @@ func TestCodeSaveSourceEncoding(t *testing.T) {
 			if doc.Encoding != encoding {
 				t.Fatalf("detected %q", doc.Encoding)
 			}
-			doc.CodeReadOnly, doc.Editor.ReadOnly = false, false
+			if doc.Editor.ReadOnly {
+				t.Fatal("source must be editable on open")
+			}
 			start := doc.Editor.Buffer.Offset(editor.Pos{Line: 1, Col: 4})
 			doc.Editor.Select(start, start+3)
 			doc.Editor.Insert("bar")
@@ -647,6 +649,7 @@ func TestUneditedPowerPointSlidePixels(t *testing.T) {
 	before := append([]byte(nil), stage.Image().Pix...)
 	app.SetActiveSlide(0, false)
 	tt := ui.NewTester(app.View, 1180, 780)
+	clickCodeControl(t, tt, "Insert")
 	clickCodeControl(t, tt, "+ Shape ▾")
 	clickCodeControl(t, tt, "Triangle")
 	edited := filepath.Join(t.TempDir(), "edited.pptx")
@@ -689,6 +692,7 @@ func TestWordEditing(t *testing.T) {
 		}
 		return ps
 	}
+	click("Format")
 	click("Word Document")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Frame()
@@ -812,9 +816,9 @@ func TestWordEditing(t *testing.T) {
 	if !strings.Contains(tt.Clipboard(), "|") || !strings.Contains(tt.Clipboard(), "example.org/final") {
 		t.Fatal(tt.Clipboard())
 	}
-	click("A4 Page")
-	if _, ok := tt.Find("Column heading"); !ok {
-		t.Fatalf("edited table heading missing from A4: %v", tt.Texts())
+	tt.Frame()
+	if _, ok := tt.Find("Document page"); !ok || !strings.Contains(tt.Clipboard(), "Column heading") {
+		t.Fatal("edited table missing from page")
 	}
 	im := tt.Image()
 	green := false
@@ -827,7 +831,7 @@ func TestWordEditing(t *testing.T) {
 	if !green {
 		t.Fatal("image missing on A4 page")
 	}
-	click("Flow")
+
 	if err := a.InsertWordImage("bad.png", nil); err == nil {
 		t.Fatal("invalid image accepted")
 	}
@@ -844,23 +848,26 @@ func TestWordCompactStripAndFiles(t *testing.T) {
 	a := shell.NewApp()
 	a.OpenPath(source)
 	tt := ui.NewTester(a.View, 790, 640)
+	clickCodeControl(t, tt, "Format")
 	r, ok := tt.Find("H1")
 	if !ok || r.H < 12 {
 		t.Fatalf("clipped heading control: %v", r)
 	}
-	tt.Scroll(400, r.Y+r.H/2, 1800, 0)
+
 	tt.Frame()
 	end, ok := tt.Find("Copy MD")
-	if !ok || end.X+end.W > 791 || end.Y != r.Y {
-		t.Fatalf("strip did not scroll on one line: start %v, end %v", r, end)
+	if !ok || end.X+end.W > 791 || end.Y <= r.Y {
+		t.Fatalf("strip did not wrap within the window: start %v, end %v", r, end)
 	}
 	clickCodeControl(t, tt, "Copy MD")
 	if !strings.Contains(tt.Clipboard(), "#### Destination") {
 		t.Fatal("trailing control not reachable")
 	}
-	tt.Scroll(400, end.Y+end.H/2, -1800, 0)
+
 	tt.Frame()
-	clickCodeControl(t, tt, "A4 Page")
+	if _, ok := tt.Find("Document page"); !ok || tt.HasText("Flow") || tt.HasText("A4 Page") {
+		t.Fatal("expected editable page without mode switch")
+	}
 	a.ToggleSidebar()
 	tt.Frame()
 	if _, ok := tt.Find("FILES"); !ok {
@@ -880,6 +887,7 @@ func TestWordTablePresetsAndUndo(t *testing.T) {
 			a := shell.NewApp()
 			a.NewSample(shell.KindWord)
 			tt := ui.NewTester(a.View, 1960, 720)
+			clickCodeControl(t, tt, "Format")
 			clickCodeControl(t, tt, "+ Table ▾")
 			clickCodeControl(t, tt, preset.label)
 			file := filepath.Join(t.TempDir(), "preset.docx")
@@ -923,6 +931,7 @@ func TestExcelEditing(t *testing.T) {
 	}
 	app.OpenPath(path)
 	tt := ui.NewTester(app.View, 1500, 780)
+	clickCodeControl(t, tt, "Format")
 	click := func(label string) {
 		t.Helper()
 		if err := tt.Click(label); err != nil {
@@ -1088,7 +1097,7 @@ func TestExcelEditing(t *testing.T) {
 	key(ui.Cmd, ui.KeyF)
 	tt.Type("30")
 	tt.Frame()
-	if !tt.HasText("1 matches") {
+	if !tt.HasText("1 / 1") {
 		t.Fatal("find", tt.Texts())
 	}
 	click("Next")
@@ -1194,19 +1203,19 @@ func TestDocumentChromeByFormat(t *testing.T) {
 			if _, ok := tt.Find("Paper"); ok {
 				t.Fatal("document chrome displays the theme name")
 			}
-			for _, name := range []string{"Document status bar", "Switch to Outline", "Workspace actions"} {
-				if _, ok := tt.Find(name); ok == calm {
-					t.Fatalf("%s visible=%v", name, ok)
-				}
+			if tt.HasText("Document status bar") || tt.HasText("Workspace actions") == calm {
+				t.Fatalf("unexpected document chrome %v", tt.Texts())
 			}
-			if calm {
-				body, _ := tt.Find("Document area")
-				if body.Y+body.H != 640 {
-					t.Fatalf("document stops above bottom edge: %+v", body)
-				}
+			wantOutline := kind == shell.KindWord || kind == shell.KindExcel || kind == shell.KindPPT || kind == shell.KindCode
+			if tt.HasText("Switch to Outline") != wantOutline {
+				t.Fatalf("outline availability for %v", kind)
+			}
+			body, _ := tt.Find("Document area")
+			if body.Y+body.H != 640 {
+				t.Fatalf("document stops above bottom edge: %+v", body)
 			}
 			tt.Move(860, 13)
-			wantCount := kind != shell.KindExcel && kind != shell.KindPPT && kind != shell.KindPDF
+			wantCount := calm || kind == shell.KindWord || kind == shell.KindTXT
 			if _, ok := tt.Find("Word Count"); ok != wantCount {
 				t.Fatalf("Word Count visible=%v for %s", ok, kind.Badge())
 			}
@@ -1452,7 +1461,7 @@ func TestDocumentTitleProxyAndMenu(t *testing.T) {
 	if inkCount(chevron, tt.Image()) == 0 {
 		t.Fatal("chevron disappeared from open menu")
 	}
-	want := []string{"Reveal in Finder", "-", "Save", "Save As…", "Export PDF…", "-", "Source Code Mode"}
+	want := []string{"Reveal in Finder", "-", "Save", "Save As…", "Export PDF…", "-", "Source Code Mode", "-", "Document Navigation", "Command Palette…", "-", "New Tab", "Close Tab"}
 	if got := tt.Menu(); !slices.Equal(got, want) {
 		t.Fatalf("title menu %v", got)
 	}
