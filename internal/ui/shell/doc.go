@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"bufio"
 	"bytes"
 	"fmt"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui/richtext"
 
 	"github.com/lgqfhwy/silkpane/internal/core/export"
+	"github.com/lgqfhwy/silkpane/internal/core/highlight"
 	"github.com/lgqfhwy/silkpane/internal/engine/excel"
 	mdeng "github.com/lgqfhwy/silkpane/internal/engine/markdown"
 	"github.com/lgqfhwy/silkpane/internal/engine/ppt"
@@ -32,9 +32,6 @@ const (
 	KindExcel
 	KindPPT
 	KindPDF
-	KindTXT
-	KindJSON
-	KindHTML
 	KindCode
 	KindImage
 )
@@ -53,14 +50,8 @@ func (k DocKind) Badge() string {
 		return "PPTX"
 	case KindPDF:
 		return "PDF"
-	case KindTXT:
-		return "TXT"
-	case KindJSON:
-		return "JSON"
 	case KindCode:
 		return "CODE"
-	case KindHTML:
-		return "HTML"
 	default:
 		return "FILE"
 	}
@@ -80,14 +71,6 @@ func (k DocKind) DefaultExt() string {
 		return ".pptx"
 	case KindPDF:
 		return ".pdf"
-	case KindTXT:
-		return ".txt"
-	case KindJSON:
-		return ".json"
-	case KindCode:
-		return ".go"
-	case KindHTML:
-		return ".html"
 	default:
 		return ".txt"
 	}
@@ -99,8 +82,6 @@ func DetectKind(path string) DocKind {
 		return KindImage
 	}
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".log", ".txt":
-		return KindTXT
 	case ".md", ".markdown", ".mdown":
 		return KindMarkdown
 	case ".docx":
@@ -111,15 +92,8 @@ func DetectKind(path string) DocKind {
 		return KindPPT
 	case ".pdf":
 		return KindPDF
-	case ".json", ".jsonc", ".jsonl", ".ndjson":
-		return KindJSON
-	case ".html", ".htm":
-		return KindHTML
 	}
-	if editor.LanguageFor(path) != nil {
-		return KindCode
-	}
-	return KindTXT
+	return KindCode
 }
 
 // TabDoc holds the live state of one open document tab.
@@ -136,49 +110,30 @@ type TabDoc struct {
 	mdImages *markdownImages
 
 	// Text editor state
-	structureReady       bool
-	structureVersion     uint64
-	Editor               *editor.State
-	pageScroll           ui.ScrollState
-	headings             []mdeng.Heading
-	statsVersion         uint64
-	wordCountLabel       string
-	statValues           [4]string
-	largeReader          *bufio.Reader
-	largeCount           mdeng.WordCounter
-	MDMode               int // 0 = Typora Live, 1 = Source, 2 = Split Preview
-	FocusMode            bool
-	SoftWrap             bool
-	LargeText            *textdoc.LargeTextIndex
-	LargeScroll          ui.ScrollState
-	lines, mono, logView bool
-	hit, matchCount      int
-	logLine              string
-	logExpanded          bool
-	FindQuery            string
-	FindHits             []int
-	logSearch            string
-	jumpToLine           bool
+	editorVersion   uint64
+	Editor          *editor.State
+	pageScroll      ui.ScrollState
+	headings        []mdeng.Heading
+	statsVersion    uint64
+	wordCountLabel  string
+	statValues      [4]string
+	MDMode          int // 0 = Typora Live, 1 = Source, 2 = Split Preview
+	FocusMode       bool
+	LargeText       *textdoc.LargeTextIndex
+	LargeScroll     ui.ScrollState
+	largeSyntax     highlight.Language
+	hit, matchCount int
+	expandedLine    string
+	lineExpanded    bool
+	FindQuery       string
+	FindHits        []int
+	lastSearch      string
+	jumpToLine      bool
 
 	// Code view state
-	CodeLang string
-
-	codeDirtyV uint64
-
-	// JSON view state
-	jsonPath          string
-	jsonLimit         int
-	jsonLine, jsonCol int
-	jsonData          string
-	jsonTruncated     bool
-	jsonRows          []treeRow
-	jsonTabular       bool
-	JSONViewMode      int // 0 = Source, 1 = Tree View
-	JSONQuery         string
-	JSONQueryOut      string
-	JSONTree          *textdoc.JSONNode
-	JSONValid         bool
-	JSONErrMsg        string
+	CodeLang       string
+	positionOffset int
+	positionLabel  string
 
 	// Word state
 	WordDoc     *word.Document
@@ -261,7 +216,6 @@ func (d *TabDoc) Close() {
 	d.releaseImages()
 	d.picture = nil
 	if d.LargeText != nil {
-		d.largeReader = nil
 		_ = d.LargeText.Close()
 		d.LargeText = nil
 	}
@@ -273,9 +227,7 @@ func (d *TabDoc) Close() {
 }
 
 // updateWordCount caches the display strings alongside the text revision.
-// Mapped documents are immutable. Read a bounded amount per visible frame so
-// hovering a multi-GB log never requires a whole-file string or a blocking scan.
-func (d *TabDoc) updateWordCount() bool {
+func (d *TabDoc) updateWordCount() {
 	var version uint64
 	switch {
 	case d.Editor != nil:
@@ -283,31 +235,13 @@ func (d *TabDoc) updateWordCount() bool {
 	case d.WordRT != nil:
 		version = d.WordRT.Version()
 	}
-	if d.wordCountLabel != "" && d.statsVersion == version && d.largeReader == nil {
-		return true
+	if d.wordCountLabel != "" && d.statsVersion == version {
+		return
 	}
 	var s mdeng.Stats
 	switch {
 	case d.Editor != nil:
 		s = mdeng.ComputeStats(d.Editor.Buffer.String())
-	case d.LargeText != nil:
-		if d.largeReader == nil {
-			d.largeReader = bufio.NewReader(d.LargeText.Reader())
-			d.wordCountLabel = "Counting…"
-			d.statValues = [4]string{"…", "…", "…", "…"}
-		}
-		for range 128 << 10 {
-			r, _, err := d.largeReader.ReadRune()
-			if err != nil {
-				d.largeReader = nil
-				break
-			}
-			d.largeCount.AddRune(r)
-		}
-		if d.largeReader != nil {
-			return false
-		}
-		s = d.largeCount.Stats()
 	case d.WordRT != nil:
 		s = mdeng.ComputeStats(d.WordRT.Text().PlainText())
 	default:
@@ -319,7 +253,6 @@ func (d *TabDoc) updateWordCount() bool {
 	if s.Words == 1 {
 		d.wordCountLabel = "1 Word"
 	}
-	return true
 }
 
 func formatCount(n int) string {
@@ -330,16 +263,23 @@ func formatCount(n int) string {
 	return s
 }
 
-func newTextEditor(filename, text string) *editor.State {
-	buf := editor.NewBuffer(text)
-	if lang := editor.LanguageForText(filename, text); lang != nil {
-		buf.SetLanguage(lang)
-	}
-	return &editor.State{
-		Buffer:        buf,
+func (d *TabDoc) initText(text string) {
+	d.Editor = &editor.State{
+		Buffer:        editor.NewBuffer(text),
 		RenderFindBar: renderEditorFind,
-		SoftWrap:      true,
 	}
+	if d.Kind == KindMarkdown {
+		d.Editor.SoftWrap = true
+		d.Editor.Buffer.SetLanguage(editor.LanguageForText(d.filename(), text))
+		return
+	}
+	d.Editor.Label = "Source code"
+	d.Editor.Font = ui.Font{Size: 14}
+	d.Editor.LineHeight = 1.6
+	d.Editor.LineNumbers = editor.LineNumbersOn
+	d.Editor.Indent = editor.IndentDetect
+	d.Editor.Bindings = []editor.Binding{{Mods: ui.Cmd, Key: ui.KeyG, Command: editor.GoToLine}}
+	d.setLanguage(codeLanguage(d.filename(), text))
 }
 
 // OpenDocument loads a supported document without touching unrelated engines.
@@ -355,7 +295,6 @@ func openDocument(id int, path string, onPDFReady func(), useNativePDF bool) (*T
 		Title:    filepath.Base(path),
 		Path:     path,
 		Encoding: "UTF-8",
-		SoftWrap: true,
 		PDFZoom:  1.25,
 	}
 
@@ -365,12 +304,8 @@ func openDocument(id int, path string, onPDFReady func(), useNativePDF bool) (*T
 			return nil, err
 		}
 		doc.picture = &pictureView{fit: true}
-	case KindMarkdown, KindTXT, KindCode, KindHTML, KindJSON:
-		if kind != KindMarkdown && kind != KindJSON {
-			doc.logView = strings.EqualFold(filepath.Ext(path), ".log")
-			if doc.logView {
-				doc.lines, doc.mono, doc.SoftWrap = true, true, false
-			}
+	case KindMarkdown, KindCode:
+		if kind == KindCode {
 			info, err := os.Stat(path)
 			if err != nil {
 				return nil, err
@@ -395,9 +330,7 @@ func openDocument(id int, path string, onPDFReady func(), useNativePDF bool) (*T
 				}
 				doc.LargeText = idx
 				doc.Encoding = idx.Encoding()
-				if lang := editor.LanguageFor(path); lang != nil && kind != KindTXT {
-					doc.CodeLang = lang.Name
-				}
+				doc.detectLanguage()
 				break
 			}
 		}
@@ -411,15 +344,7 @@ func openDocument(id int, path string, onPDFReady func(), useNativePDF bool) (*T
 		}
 		txt, enc := textdoc.DetectAndDecode(raw)
 		doc.Encoding = enc
-		doc.Editor = newTextEditor(path, txt)
-		switch kind {
-		case KindJSON:
-			doc.JSONValid = true
-		case KindTXT, KindCode, KindHTML:
-			if !doc.logView && (kind == KindHTML || kind == KindCode || doc.Editor.Buffer.Language() != nil) {
-				doc.configureCode()
-			}
-		}
+		doc.initText(txt)
 
 	case KindWord:
 		wd, err := word.OpenDOCX(path)
@@ -472,12 +397,11 @@ func NewBlankTab(id int, kind DocKind) *TabDoc {
 		Kind:     kind,
 		Title:    "Untitled" + kind.DefaultExt(),
 		Encoding: "UTF-8",
-		SoftWrap: true,
 		PDFZoom:  1.25,
 	}
 	switch kind {
-	case KindMarkdown:
-		doc.Editor = newTextEditor(doc.Title, "")
+	case KindMarkdown, KindCode:
+		doc.initText("")
 	case KindWord:
 		doc.WordDoc = word.NewDocument()
 		doc.WordRT = richtext.NewDocument(doc.WordDoc.Text)
@@ -485,17 +409,6 @@ func NewBlankTab(id int, kind DocKind) *TabDoc {
 		doc.Workbook = excel.NewWorkbook()
 	case KindPPT:
 		doc.Deck = ppt.NewBlankDeck()
-	case KindCode:
-		doc.Editor = newTextEditor(doc.Title, "")
-		doc.configureCode()
-	case KindTXT:
-		doc.Editor = newTextEditor(doc.Title, "")
-	case KindJSON:
-		doc.Editor = newTextEditor(doc.Title, "")
-		doc.JSONValid = true
-	case KindHTML:
-		doc.Editor = newTextEditor(doc.Title, "")
-		doc.configureCode()
 	}
 	return doc
 }
@@ -506,13 +419,12 @@ func NewSampleTab(id int, kind DocKind) *TabDoc {
 		ID:       id,
 		Kind:     kind,
 		Encoding: "UTF-8",
-		SoftWrap: true,
 		PDFZoom:  1.25,
 	}
 	switch kind {
 	case KindMarkdown:
 		doc.Title = "Welcome.md"
-		doc.Editor = newTextEditor("Welcome.md", sampleMarkdown)
+		doc.initText(sampleMarkdown)
 	case KindWord:
 		doc.Title = "Proposal.docx"
 		doc.WordDoc = word.NewSampleDocument()
@@ -525,19 +437,7 @@ func NewSampleTab(id int, kind DocKind) *TabDoc {
 		doc.Deck = ppt.NewSampleDeck()
 	case KindCode:
 		doc.Title = "hello.go"
-		doc.Editor = newTextEditor(doc.Title, "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"Hello, world!\")\n}\n")
-		doc.configureCode()
-	case KindTXT:
-		doc.Title = "Notes.txt"
-		doc.Editor = newTextEditor("Notes.txt", "Silkpane Plain Text — Zero distractions, instant open for GB-scale logs.\n\nPress ⌘K to open the Command Palette, or ⌘⇧L to toggle the sidebar.\n")
-	case KindJSON:
-		doc.Title = "config.json"
-		doc.Editor = newTextEditor("config.json", sampleJSON)
-		doc.JSONValid = true
-	case KindHTML:
-		doc.Title = "article.html"
-		doc.Editor = newTextEditor("article.html", sampleHTML)
-		doc.configureCode()
+		doc.initText("package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"Hello, world!\")\n}\n")
 	}
 	return doc
 }
@@ -559,7 +459,7 @@ func (d *TabDoc) Save(path string) error {
 		return fmt.Errorf("empty save path")
 	}
 	switch d.Kind {
-	case KindCode, KindHTML, KindImage: // Only an SVG with its source editor can reach here.
+	case KindCode, KindImage: // Only an SVG with its source editor can reach here.
 		if d.Editor == nil {
 			return fmt.Errorf("read-only large file mode")
 		}
@@ -591,13 +491,17 @@ func (d *TabDoc) Save(path string) error {
 			return err
 		}
 		d.Editor.Buffer.MarkSaved()
+		changedPath := d.Path != path
 		d.Path, d.Title, d.Dirty = path, filepath.Base(path), false
 		if d.picture != nil && pictureExt(path) != "svg" {
 			d.picture.release()
 			d.Kind, d.picture = KindCode, nil
 		}
+		if changedPath && d.Kind == KindCode {
+			d.detectLanguage()
+		}
 		return nil
-	case KindMarkdown, KindTXT, KindJSON:
+	case KindMarkdown:
 		if d.Editor == nil {
 			return fmt.Errorf("read-only large file mode")
 		}
@@ -669,7 +573,7 @@ func (d *TabDoc) ExportPDF(outPath string) error {
 	case KindMarkdown:
 		blocks := mdeng.ToExportBlocks(d.Editor.Buffer.String())
 		return export.ExportDocumentPDF(outPath, d.Title, blocks)
-	case KindCode, KindHTML:
+	case KindCode:
 		if d.Editor != nil {
 			snap := d.Editor.Buffer.Snapshot()
 			return export.ExportCodePDF(outPath, snap.LineCount(), snap.Line)
@@ -681,12 +585,6 @@ func (d *TabDoc) ExportPDF(outPath string) error {
 		}
 		defer idx.Close()
 		return export.ExportCodePDF(outPath, idx.LineCount(), idx.Line)
-	case KindTXT, KindJSON:
-		src := ""
-		if d.Editor != nil {
-			src = d.Editor.Buffer.String()
-		}
-		return export.ExportDocumentPDF(outPath, d.Title, []export.Block{{Text: src, Code: d.Kind == KindJSON}})
 	case KindWord:
 		if d.WordRT != nil {
 			d.WordDoc.Text = d.WordRT.Text()
@@ -730,68 +628,15 @@ Write naturally without toolbars getting in your way. Move your cursor off any l
 - ` + "`⌘/`" + ` — Switch Live / Source / Split mode
 `
 
-const sampleJSON = `[
-  {
-    "format": "Word (.docx)",
-    "engine": "Pure Go OOXML Round-Trip",
-    "speedMs": 35,
-    "status": "ready"
-  },
-  {
-    "format": "Excel (.xlsx / .csv)",
-    "engine": "Sparse Columnar Tiles + Parallel DAG",
-    "speedMs": 14,
-    "status": "ready"
-  },
-  {
-    "format": "PowerPoint (.pptx)",
-    "engine": "16:9 Vector Scene Graph + Smart Guides",
-    "speedMs": 22,
-    "status": "ready"
-  },
-  {
-    "format": "PDF (.pdf)",
-    "engine": "OS Native CoreGraphics / WinRT / Poppler (0 MB)",
-    "speedMs": 28,
-    "status": "ready"
-  }
-]`
-
-const sampleHTML = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>Reading list</title>
-</head>
-<body>
-  <h1>Reading list</h1>
-  <p>Bring a <strong>favorite passage</strong> to our next meeting.</p>
-</body>
-</html>`
-
-func (d *TabDoc) refreshStructure() {
+// Check for edits without copying or parsing the buffer on each frame.
+func (d *TabDoc) refreshEditor() {
 	if d.Editor == nil {
 		return
 	}
-	v := d.Editor.Buffer.Version()
-	if d.structureReady && v == d.structureVersion {
-		return
-	}
-	switch d.Kind {
-	case KindMarkdown:
-		// Rebuild lazily when the outline is visible.
+	if v := d.Editor.Buffer.Version(); v != d.editorVersion {
+		d.editorVersion = v
+		d.positionLabel = ""
+		d.Dirty = d.Editor.Buffer.Modified()
 		d.headings = nil
-	case KindJSON:
-		src := d.Editor.Buffer.String()
-		d.rebuildJSON(src)
-		if !d.structureReady && d.JSONViewMode == 0 {
-			d.focusEditor = true
-		}
-	default:
-		return
-	}
-	d.structureReady, d.structureVersion = true, v
-	if v > 0 && d.Editor.Buffer.Modified() {
-		d.Dirty = true
 	}
 }

@@ -12,23 +12,6 @@ import (
 	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
-func (d *TabDoc) configureCode() {
-	if d.Kind != KindHTML {
-		d.Kind = KindCode
-	}
-	if lang := d.Editor.Buffer.Language(); lang != nil {
-		d.CodeLang = lang.Name
-	}
-	d.SoftWrap = false
-	st := d.Editor
-	st.Label = "Source code"
-
-	st.SoftWrap = d.SoftWrap
-	st.LineNumbers = editor.LineNumbersOn
-	st.Indent = editor.IndentDetect
-	st.Bindings = []editor.Binding{{Mods: ui.Cmd, Key: ui.KeyG, Command: editor.GoToLine}}
-}
-
 // DisplayBadge identifies code tabs by their language, including shebang-only scripts.
 func (d *TabDoc) DisplayBadge() string {
 	if d.Kind == KindExcel && d.delimited() {
@@ -38,6 +21,8 @@ func (d *TabDoc) DisplayBadge() string {
 		return d.Kind.Badge()
 	}
 	switch d.CodeLang {
+	case plainText:
+		return "TXT"
 	case "Python":
 		return "PY"
 	case "JavaScript":
@@ -73,23 +58,14 @@ func (a *App) renderCodeView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 		return
 	}
 	st := doc.Editor
-	if ver := st.Buffer.Version(); doc.codeDirtyV != ver {
-		doc.Dirty = st.Buffer.Modified()
-		doc.codeDirtyV = ver
+	if st.Theme == nil {
+		st.Theme = syntaxTheme(c, pal)
 	}
-	st.Theme = syntaxTheme(c, pal)
-	st.Font = ui.Font{Size: 14}
-	st.LineHeight = 1.6
 
 	ui.Column(c).FillWidth().Grow(1).Height(0).Padding(10, 12, 0, 0).Children(func() {
 		view := editor.View(c.Key(doc.ID), st).Grow(1).Height(0).FillWidth().AutoFocus()
 		ui.Row(c.Key("position")).FillWidth().Height(24).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-			pos := st.CursorPos()
-			snap := st.Buffer.Snapshot()
-			start := snap.LineStart(pos.Line)
-			col := 1
-			snap.Chunks(start, start+pos.Col, func(chunk string) bool { col += utf8.RuneCountInString(chunk); return true })
-			if quiet(c, pal, "Go to Line ("+ui.ShortcutText(ui.Cmd, ui.KeyG)+")", fmt.Sprintf("Ln %d, Col %d", pos.Line+1, col), false).Clicked() {
+			if quiet(c, pal, "Go to Line ("+ui.ShortcutText(ui.Cmd, ui.KeyG)+")", doc.codePosition(), false).Clicked() {
 				st.Run(editor.GoToLine)
 			}
 		})
@@ -98,6 +74,24 @@ func (a *App) renderCodeView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 			doc.focusEditor = false
 		}
 	})
+}
+
+// Counting Unicode columns can touch an entire minified line. Reuse the
+// label until either the cursor moves or refreshEditor sees a new revision.
+func (d *TabDoc) codePosition() string {
+	offset := d.Editor.Cursor()
+	if d.positionLabel == "" || offset != d.positionOffset {
+		snap := d.Editor.Buffer.Snapshot()
+		pos := snap.Pos(offset)
+		col := 1
+		snap.Chunks(offset-pos.Col, offset, func(chunk string) bool {
+			col += utf8.RuneCountInString(chunk)
+			return true
+		})
+		d.positionOffset = offset
+		d.positionLabel = fmt.Sprintf("Ln %d, Col %d", pos.Line+1, col)
+	}
+	return d.positionLabel
 }
 
 func syntaxTheme(c *ui.Context, p theme.Palette) *editor.Theme {

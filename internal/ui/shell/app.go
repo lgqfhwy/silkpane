@@ -46,6 +46,8 @@ type App struct {
 	dragWidth                       float32
 	resizing                        bool
 	palette                         command.State
+	languageDoc                     *TabDoc
+	languageItems                   []command.Item
 	statusNote                      string
 	failure                         string
 	retryPath                       string
@@ -72,10 +74,6 @@ func NewApp() *App {
 	return &App{
 		sidebarWidth: 270,
 		nextID:       1,
-		palette: command.State{
-			Label:       "Command Palette",
-			Placeholder: "Type a command or format… (⌘K)",
-		},
 	}
 }
 
@@ -207,10 +205,9 @@ func (a *App) openTextTab(title string, kind DocKind, content string) {
 		Kind:     kind,
 		Title:    title,
 		Encoding: "UTF-8",
-		SoftWrap: true,
-		Editor:   newTextEditor(title, content),
 		Dirty:    true,
 	}
+	doc.initText(content)
 	a.tabs = append(a.tabs, doc)
 	a.activeIdx = len(a.tabs) - 1
 	a.refreshWindow()
@@ -467,10 +464,12 @@ func (a *App) OpenDialog() {
 		return
 	}
 	go func() {
-		var codeExts []string
+		codeExts := []string{"txt", "log", "jsonl", "ndjson"}
 		for _, lang := range editor.Languages() {
 			for _, ext := range lang.Extensions {
-				codeExts = append(codeExts, strings.TrimPrefix(ext, "."))
+				if DetectKind(ext) == KindCode {
+					codeExts = append(codeExts, strings.TrimPrefix(ext, "."))
+				}
 			}
 		}
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
@@ -480,10 +479,11 @@ func (a *App) OpenDialog() {
 			Filters: []mygo.FileFilter{
 				{Name: "All Files", Extensions: []string{"*"}},
 				{Name: "Images", Extensions: pictureExtensions},
-				{Name: "Code & Config Files", Extensions: codeExts},
-				{Name: "Office & Text", Extensions: []string{"md", "markdown", "docx", "xlsx", "csv", "tsv", "pptx", "pdf", "txt", "log", "json", "jsonl", "html", "htm"}},
-				{Name: "Word / Excel / PPT", Extensions: []string{"docx", "xlsx", "csv", "pptx"}},
-				{Name: "Markdown / Text / JSON / HTML", Extensions: []string{"md", "txt", "json", "html"}},
+				{Name: "Code", Extensions: codeExts},
+				{Name: "Markdown", Extensions: []string{"md", "markdown", "mdown"}},
+				{Name: "Word", Extensions: []string{"docx"}},
+				{Name: "Excel", Extensions: []string{"xlsx", "xlsm", "csv", "tsv"}},
+				{Name: "PowerPoint", Extensions: []string{"pptx"}},
 				{Name: "PDF Documents", Extensions: []string{"pdf"}},
 			},
 		})
@@ -630,7 +630,7 @@ func (a *App) View(c *ui.Context) {
 	root.Children(func() {
 		doc := a.activeDoc()
 		if doc != nil {
-			doc.refreshStructure()
+			doc.refreshEditor()
 		}
 
 		presenting := doc != nil && doc.Presenting
@@ -646,7 +646,7 @@ func (a *App) View(c *ui.Context) {
 			a.renderSidebar(c, doc, pal, barH)
 			if next := a.activeDoc(); next != doc {
 				doc = next
-				doc.refreshStructure()
+				doc.refreshEditor()
 				presenting = doc.Presenting
 			}
 			leadPad = 14
@@ -682,13 +682,8 @@ func (a *App) View(c *ui.Context) {
 						a.officeFind(c, doc, pal)
 					case KindPDF:
 						a.renderPDFView(c, doc, pal)
-					case KindCode, KindHTML:
+					case KindCode:
 						a.renderCodeView(c, doc, pal)
-					case KindTXT:
-						a.renderTXTView(c, doc, pal)
-					case KindJSON:
-						a.renderJSONView(c, doc, pal)
-
 					}
 				}
 			})
@@ -698,8 +693,29 @@ func (a *App) View(c *ui.Context) {
 
 	a.syncDocumentState()
 	a.closeDialog(c, pal)
-	// Global Cmd+K Command Palette overlay
+	a.renderPalette(c)
+}
+
+func (a *App) renderPalette(c *ui.Context) {
 	var items []command.Item
+	if d := a.languageDoc; d != nil {
+		if a.activeDoc() != d || d.Kind != KindCode {
+			a.palette.Open = false
+		}
+		a.palette.Label, a.palette.Placeholder = "Language Mode", "Search languages or extensions…"
+		if id, chosen := command.Palette(c, &a.palette, a.languageItems); chosen {
+			if id == autoDetect {
+				d.detectLanguage()
+			} else {
+				d.setLanguage(editor.LanguageNamed(id))
+			}
+		}
+		if !a.palette.Open {
+			a.languageDoc, a.languageItems = nil, nil
+		}
+		return
+	}
+	a.palette.Label, a.palette.Placeholder = "Command Palette", "Type a command or format… (⌘K)"
 	if a.palette.Open {
 		items = a.commandItems()
 	} else {
@@ -834,19 +850,16 @@ func (a *App) commandItems() []command.Item {
 		openTitle = "Open…"
 	}
 	items := []command.Item{
-		{ID: "file.open", Title: openTitle, Detail: "Word, Excel, PPT, Markdown, PDF, images, text, source code, and folders", Keywords: "open load file folder image photo png jpg jpeg svg webp gif bmp", Shortcut: command.Shortcut{Mods: ui.Cmd, Key: ui.KeyO}},
+		{ID: "file.open", Title: openTitle, Detail: "Word, Excel, PowerPoint, Markdown, PDF, images, code and folders", Keywords: "open load file folder image photo png jpg jpeg svg webp gif bmp", Shortcut: command.Shortcut{Mods: ui.Cmd, Key: ui.KeyO}},
 		{ID: "file.openfolder", Title: "Open Folder… (Workspace Sidebar)", Keywords: "open folder directory workspace"},
-		{ID: "new.md", Title: "New Markdown Document", Detail: "Live preview", Keywords: "new markdown md"},
-		{ID: "new.docx", Title: "New Word Document (.docx)", Detail: "Editable page layout", Keywords: "new word docx"},
-		{ID: "new.xlsx", Title: "New Excel Spreadsheet (.xlsx)", Detail: "Sheets and formulas", Keywords: "new excel sheet xlsx csv"},
-		{ID: "new.pptx", Title: "New PowerPoint Deck (.pptx)", Detail: "Slides and presentation mode", Keywords: "new ppt slide presentation"},
-		{ID: "new.json", Title: "New JSON Document", Detail: "Source, tree and path search", Keywords: "new json"},
-		{ID: "new.html", Title: "New HTML Document", Detail: "HTML source code", Keywords: "new html"},
-		{ID: "new.code", Title: "New Code File", Detail: "Blank Go source file", Keywords: "new code source go"},
-		{ID: "new.txt", Title: "New Plain Text Document", Detail: "Distraction-free plain text", Keywords: "new txt text"},
-		{ID: "view.sidebar", Title: "Toggle Sidebar", Keywords: "workspace files", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyL}},
-		{ID: "view.sidebar.search", Title: "Search Files", Keywords: "filter workspace sidebar", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyF}},
 	}
+	for _, opt := range NewFileOptions() {
+		items = append(items, command.Item{ID: opt.id, Title: "New " + opt.Name, Detail: opt.detail, Keywords: "new file " + opt.keywords})
+	}
+	items = append(items,
+		command.Item{ID: "view.sidebar", Title: "Toggle Sidebar", Keywords: "workspace files", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyL}},
+		command.Item{ID: "view.sidebar.search", Title: "Search Files", Keywords: "filter workspace sidebar", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyF}},
+	)
 	if d := a.activeDoc(); d != nil {
 		if d.canSave() {
 			items = append(items,
@@ -867,21 +880,13 @@ func (a *App) commandItems() []command.Item {
 			add("conv.md2pptx", "Convert Markdown → PowerPoint (.pptx)")
 		case KindWord, KindPPT, KindExcel:
 			add("tools", "Toggle formatting and insert tools")
-		case KindTXT:
-			if d.Editor != nil {
-				add("wrap", "Toggle word wrap")
-				add("lines", "Toggle line numbers")
-				add("mono", "Toggle monospaced text")
-			}
-		case KindCode, KindHTML:
+		case KindCode:
+			items = append(items, command.Item{ID: "language", Title: changeLanguage, Detail: d.CodeLang, Keywords: "syntax highlighting"})
 			if d.Editor != nil {
 				add("wrap", "Toggle word wrap")
 				add("goto", "Go to line")
 				add("copy", "Copy selection or line")
 			}
-
-		case KindJSON:
-			add("query", "Query JSON path")
 		}
 		if d.hasOutline() {
 			add("outline", "Show document navigation")
@@ -918,21 +923,13 @@ func (a *App) runCommand(c *ui.Context, id string) {
 		case "tools":
 			d.toggleTools()
 			return
-		case "lines":
-			d.lines = !d.lines
-			return
-		case "mono":
-			d.mono = !d.mono
+		case "language":
+			a.chooseLanguage(d)
 			return
 		case "wrap":
-			d.SoftWrap = !d.SoftWrap
 			if d.Editor != nil {
-				d.Editor.SoftWrap = d.SoftWrap
+				d.Editor.SoftWrap = !d.Editor.SoftWrap
 			}
-			return
-		case "query":
-			d.findOpen = true
-			d.findFocus = true
 			return
 		case "goto":
 			if d.Editor != nil {
@@ -947,6 +944,12 @@ func (a *App) runCommand(c *ui.Context, id string) {
 
 		}
 	}
+	for _, opt := range NewFileOptions() {
+		if id == opt.id {
+			a.NewBlank(opt.Kind)
+			return
+		}
+	}
 	switch id {
 	case "file.open":
 		a.OpenDialog()
@@ -958,22 +961,6 @@ func (a *App) runCommand(c *ui.Context, id string) {
 		a.SaveActive(true)
 	case "file.pdf":
 		a.ExportActivePDF()
-	case "new.md":
-		a.NewBlank(KindMarkdown)
-	case "new.docx":
-		a.NewBlank(KindWord)
-	case "new.xlsx":
-		a.NewBlank(KindExcel)
-	case "new.pptx":
-		a.NewBlank(KindPPT)
-	case "new.json":
-		a.NewBlank(KindJSON)
-	case "new.html":
-		a.NewBlank(KindHTML)
-	case "new.code":
-		a.NewBlank(KindCode)
-	case "new.txt":
-		a.NewBlank(KindTXT)
 	case "view.sidebar":
 		a.ToggleSidebar()
 	case "view.sidebar.search":

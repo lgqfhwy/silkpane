@@ -157,7 +157,7 @@ func (a *App) titleActions(c *ui.Context, d *TabDoc, p theme.Palette, shortcut, 
 }
 
 func (d *TabDoc) hasWordCount() bool {
-	return d.LargeText == nil && !d.logView && (d.Kind == KindMarkdown || d.Kind == KindWord || d.Kind == KindTXT)
+	return d.Kind == KindMarkdown || d.Kind == KindWord
 }
 
 func (a *App) titleShortcut(c *ui.Context, d *TabDoc, p theme.Palette) {
@@ -174,13 +174,6 @@ func (a *App) titleShortcut(c *ui.Context, d *TabDoc, p theme.Palette) {
 	case KindPPT:
 		if accessoryText(c, p, "Present", "Present").Clicked() {
 			d.present()
-		}
-	case KindJSON:
-		if d.JSONValid {
-			mode := []string{"Source", "Tree"}
-			if accessoryText(c, p, "Switch to "+mode[1-d.JSONViewMode], mode[d.JSONViewMode]).Clicked() {
-				d.setJSONMode(1 - d.JSONViewMode)
-			}
 		}
 	case KindPDF:
 		page, total := d.pdfPages()

@@ -141,64 +141,6 @@ func TestQuietWordAndSlides(t *testing.T) {
 	}
 }
 
-func TestRecordAndCommentViews(t *testing.T) {
-	for _, tc := range []struct {
-		name, src string
-		line      int
-		sheet     bool
-	}{
-		{"events.jsonl", "{\"a\":1}\n{\"b\":2}\n", 0, true},
-		{"events.ndjson", "{\"a\":1}\n\n{\"b\":}", 3, false},
-		{"settings.jsonc", "{\n// comment\n\"enabled\":true,\n}", 0, false},
-		{"mixed.json", "[{\"a\":3},null]", 0, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			a := NewApp()
-			a.OpenPath(workspaceFixture(t, t.TempDir(), tc.name, tc.src))
-			a.ToggleSidebar()
-			tt := ui.NewTester(a.View, 720, 480)
-			d := a.activeDoc()
-			if d.JSONValid != (tc.line == 0) || d.tableReady() != tc.sheet || d.Editor.Buffer.String() != tc.src {
-				t.Fatal(d.JSONErrMsg, tt.Texts())
-			}
-			if tc.line != 0 {
-				sidebarClick(t, tt, "Go to error")
-				if d.Editor.CursorPos().Line+1 != tc.line {
-					t.Fatal("wrong error line")
-				}
-			} else {
-				chooseTitleAction(t, tt, "Tree")
-				if d.JSONTree == nil || !tt.HasText("$") {
-					t.Fatal("tree is empty")
-				}
-				chooseTitleAction(t, tt, "JSON Tools")
-				sidebarClick(t, tt, "Query path")
-				if q, ok := tt.Find("JSON path"); !ok || q.X+q.W > 720 || q.W > 325 {
-					t.Fatalf("query clipped %+v", q)
-				}
-				tt.Key(0, ui.KeyEscape)
-				tt.Key(ui.Cmd, ui.KeyF)
-				tt.Type("a")
-				tt.Frame()
-				if field, ok := tt.AccessByRole(ui.RoleTextField, "Find"); !ok || field.Value != "a" || d.Editor.Buffer.String() != tc.src || d.JSONViewMode != 0 || d.findOpen {
-					t.Fatal("tree search not focused", tt.Texts())
-				}
-			}
-		})
-	}
-	d := NewBlankTab(1, KindJSON)
-	d.JSONViewMode = 1
-	d.rebuildJSON("[" + strings.Repeat("1,", 3000) + "2]")
-	if !d.jsonTruncated {
-		t.Fatal("truncation is silent")
-	}
-	d.jsonLimit += 3000
-	d.loadTree()
-	if d.jsonTruncated || len(d.JSONTree.Children) != 3001 {
-		t.Fatal("cannot reveal remaining nodes")
-	}
-}
-
 func TestSheetVisibilityAndLightTable(t *testing.T) {
 	a := NewApp()
 	a.OpenPath("../../engine/excel/testdata/chart.xlsx")
@@ -226,7 +168,7 @@ func TestSheetVisibilityAndLightTable(t *testing.T) {
 	}
 }
 
-func TestLogNavigation(t *testing.T) {
+func TestLargeFileNavigation(t *testing.T) {
 	file := workspaceFixture(t, t.TempDir(), "build.log", strings.Repeat("WARN slow\n", 201)+"last line\n")
 	idx, err := textdoc.OpenLargeText(file)
 	if err != nil {
@@ -234,7 +176,7 @@ func TestLogNavigation(t *testing.T) {
 	}
 	defer idx.Close()
 	a := NewApp()
-	a.NewBlank(KindTXT)
+	a.NewBlank(KindCode)
 	d := a.activeDoc()
 	d.Editor = nil
 	d.LargeText = idx
@@ -267,8 +209,11 @@ func TestLogNavigation(t *testing.T) {
 }
 func TestOverflowTabsAndFocus(t *testing.T) {
 	a := NewApp()
-	for _, kind := range []DocKind{KindMarkdown, KindWord, KindExcel, KindPPT, KindHTML, KindJSON, KindCode, KindTXT} {
+	for _, kind := range []DocKind{KindMarkdown, KindWord, KindExcel, KindPPT, KindCode} {
 		a.NewSample(kind)
+	}
+	for _, title := range []string{"index.html", "data.json", "notes.txt"} {
+		a.openTextTab(title, KindCode, "")
 	}
 	tt := ui.NewTester(a.View, 720, 480)
 	sidebarClick(t, tt, "All tabs")

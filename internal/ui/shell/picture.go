@@ -173,8 +173,7 @@ func (d *TabDoc) toggleSVG() error {
 			}
 			text, encoding := textdoc.DetectAndDecode(raw)
 			d.Encoding = encoding
-			d.Editor = newTextEditor(d.Path, text)
-			d.configureCode()
+			d.initText(text)
 		}
 		d.picture.release()
 		d.picture = nil

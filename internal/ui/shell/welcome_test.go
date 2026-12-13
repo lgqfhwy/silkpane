@@ -4,6 +4,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -46,8 +47,8 @@ func TestWelcomeLauncherInteractions(t *testing.T) {
 		t.Fatalf("click New File…: %v", err)
 	}
 	tt.Frame()
-	if tt.HasText("Blank Note") {
-		t.Fatal("duplicate Blank Note item should not appear in New File… menu")
+	if got := tt.Menu(); !slices.Equal(got, []string{"Markdown", "Word", "Excel", "PowerPoint", "Code"}) {
+		t.Fatalf("unexpected New File menu %v", got)
 	}
 	saveShot(tt, "welcome_NewMenu.png")
 	tt.Key(0, ui.KeyEscape)
@@ -97,14 +98,11 @@ func TestWelcomeLauncherInteractions(t *testing.T) {
 		item string
 		kind DocKind
 	}{
-		{"Markdown (.md)", KindMarkdown},
-		{"Word Document (.docx)", KindWord},
-		{"Spreadsheet (.xlsx)", KindExcel},
-		{"Presentation (.pptx)", KindPPT},
-		{"Plain Text (.txt)", KindTXT},
-		{"Source Code (.go)", KindCode},
-		{"JSON (.json)", KindJSON},
-		{"HTML (.html)", KindHTML},
+		{"Markdown", KindMarkdown},
+		{"Word", KindWord},
+		{"Excel", KindExcel},
+		{"PowerPoint", KindPPT},
+		{"Code", KindCode},
 	} {
 		a := NewApp()
 		v := ui.NewTester(a.View, 1180, 780)
@@ -121,12 +119,12 @@ func TestWelcomeLauncherInteractions(t *testing.T) {
 			t.Fatalf("choosing %q opened unexpected doc: %+v", tc.item, doc)
 		}
 		switch tc.kind {
-		case KindMarkdown, KindTXT, KindCode, KindJSON, KindHTML:
+		case KindMarkdown, KindCode:
 			if doc.Editor == nil || doc.Editor.Buffer.Len() != 0 {
 				t.Fatalf("%q was not blank: len=%d", tc.item, doc.Editor.Buffer.Len())
 			}
-			if tc.kind == KindJSON && (!doc.JSONValid || doc.JSONErrMsg != "") {
-				t.Fatalf("blank JSON showed error: valid=%v msg=%q", doc.JSONValid, doc.JSONErrMsg)
+			if tc.kind == KindCode && (doc.CodeLang != plainText || doc.Title != "Untitled.txt" || doc.Editor.Buffer.Language() != nil) {
+				t.Fatalf("unexpected new Code file %q, language %q", doc.Title, doc.CodeLang)
 			}
 		case KindWord:
 			if doc.WordDoc == nil || doc.WordDoc.Text.PlainText() != "" {
