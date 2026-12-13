@@ -44,9 +44,13 @@ func TestTitleFilenameStaysCentered(t *testing.T) {
 			if !ok || !strings.Contains(title.Description, "Edited") || tt.HasText("— Edited") {
 				t.Fatalf("expected compact edited marker with accessible description, got %q", title.Description)
 			}
-			more, ok := tt.Find("More")
-			if !ok || more.X < title.Bounds.X+title.Bounds.W+12 {
-				t.Fatalf("controls overlap title %+v, More %+v", title.Bounds, more)
+			label := "More"
+			if kind == KindMarkdown {
+				label = "Outline"
+			}
+			dots, ok := tt.Find(label)
+			if !ok || dots.X < title.Bounds.X+title.Bounds.W+12 {
+				t.Fatalf("controls overlap title %+v, %s %+v", title.Bounds, label, dots)
 			}
 		})
 	}
@@ -91,5 +95,88 @@ func TestTitleActionsFromKeyboard(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	if a.moreOpen || len(tt.Menu()) != 0 {
 		t.Fatal("Escape left the menu open")
+	}
+}
+
+func TestMarkdownOutlineToggleAndDismiss(t *testing.T) {
+	a := NewApp()
+	a.NewBlank(KindMarkdown)
+	tt := ui.NewTester(a.View, 900, 560)
+	tt.Move(840, 16)
+	check := func(open bool) {
+		t.Helper()
+		popup, shown := tt.AccessByRole(ui.RolePopup, "")
+		if shown != open || a.outlinePopoverOpen != open || a.moreOpen || len(tt.Menu()) != 0 {
+			t.Fatalf("outline shown=%v, want %v, menu %v", shown, open, tt.Menu())
+		}
+		if open && (popup.Bounds.H > 80 || tt.HasText("Outline is empty")) {
+			t.Fatalf("empty outline should only show its header, got %+v", popup.Bounds)
+		}
+	}
+	for mode := range 3 {
+		a.activeDoc().MDMode = mode
+		tt.Frame()
+		sidebarClick(t, tt, "Outline")
+		check(true)
+		sidebarClick(t, tt, "Outline")
+		check(false)
+	}
+	sidebarClick(t, tt, "Outline")
+	tt.Key(0, ui.KeyEscape)
+	check(false)
+	sidebarClick(t, tt, "Outline")
+	tt.ClickAt(200, 300)
+	check(false)
+	tt.Move(840, 16)
+	sidebarClick(t, tt, "Word Count")
+	sidebarClick(t, tt, "Outline")
+	check(true)
+	if a.wordCountOpen || tt.HasText("Reading Time") {
+		t.Fatal("outline left word count open")
+	}
+	a.NewSample(KindWord)
+	tt.Frame()
+	check(false)
+}
+
+func TestMarkdownOutlineInNarrowWindow(t *testing.T) {
+	a := NewApp()
+	long := strings.Repeat("A long heading ", 5) + "章节"
+	a.openTextTab(strings.Repeat("Review", 12)+".md", KindMarkdown, "# First\n\n###### "+long+"\n\n## Last")
+	a.showSidebar = true
+	tt := ui.NewTester(a.View, 720, 480)
+	tt.SetTitleBar(ui.TitleBar{Right: 138, Height: 40})
+	tt.SetPreferences(ui.Preferences{NoHover: true})
+	tt.Frame()
+	title, _ := tt.Find("Document actions")
+	dots, ok := tt.Find("Outline")
+	toggle, shown := tt.Find("Toggle sidebar")
+	if !ok || !shown || title.X < a.sidebarWidth || title.X+title.W > dots.X || dots.X+dots.W > toggle.X || toggle.X+toggle.W > 720-138 {
+		t.Fatalf("crowded controls: title %+v, outline %+v, sidebar %+v", title, dots, toggle)
+	}
+	for _, item := range a.commandItems() {
+		if item.ID == "view.more" {
+			t.Fatal("Markdown still offers the old More menu")
+		}
+	}
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Type("Show Outline Popover")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	panel, open := tt.AccessByRole(ui.RolePopup, "")
+	first, _ := tt.AccessByRole(ui.RoleTreeItem, "First")
+	middle, found := tt.AccessByRole(ui.RoleTreeItem, long)
+	last, end := tt.AccessByRole(ui.RoleTreeItem, "Last")
+	if !open || !found || !end || middle.Bounds.H <= first.Bounds.H || middle.Bounds.Y+middle.Bounds.H > last.Bounds.Y ||
+		last.Bounds.Y+last.Bounds.H > panel.Bounds.Y+panel.Bounds.H || panel.Bounds.Y+panel.Bounds.H > 480 {
+		t.Fatalf("wrapped heading layout: panel %+v, rows %+v %+v %+v", panel.Bounds, first.Bounds, middle.Bounds, last.Bounds)
+	}
+	sidebarClick(t, tt, long)
+	if a.activeDoc().Editor.CursorPos().Line != 2 || a.outlinePopoverOpen || !a.showSidebar || a.outlineOpen {
+		t.Fatal("wrapped heading did not navigate independently of the file sidebar")
+	}
+	sidebarClick(t, tt, "Toggle sidebar")
+	if a.showSidebar {
+		t.Fatal("narrow window lost its independent sidebar toggle")
 	}
 }

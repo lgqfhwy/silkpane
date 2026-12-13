@@ -45,9 +45,8 @@ func (a *App) renderTitleBar(c *ui.Context, d *TabDoc, p theme.Palette, height, 
 		const padding = titleWing + 12
 		const minName = 96
 		edge := right + 2*titleButton + titleGap
-		// Next to wide Windows caption buttons, collapse the sidebar toggle
-		// into More before moving the title just enough to keep it readable.
-		sidebar := a.paneWidth/2-edge >= padding+minName/2
+		// Markdown has no More menu to hold a collapsed sidebar toggle.
+		sidebar := d.Kind == KindMarkdown || a.paneWidth/2-edge >= padding+minName/2
 		if !sidebar {
 			edge -= titleButton + titleGap
 		}
@@ -123,7 +122,7 @@ func (a *App) sidebarToggle(c *ui.Context, p theme.Palette) ui.Element {
 }
 
 func (a *App) titleActions(c *ui.Context, d *TabDoc, p theme.Palette, shortcut, sidebar bool) {
-	countVisible := shortcut && d.hasWordCount() && d.Kind != KindWord && d.MDMode != 1
+	countVisible := shortcut && d.Kind == KindMarkdown && d.MDMode != 1
 	var count ui.Element
 	if countVisible {
 		d.updateWordCount()
@@ -139,25 +138,30 @@ func (a *App) titleActions(c *ui.Context, d *TabDoc, p theme.Palette, shortcut, 
 		a.titleShortcut(c, d, p)
 	}
 
-	more := chromeButton(c.Key("title-more"), p, "More").Width(titleButton).KeepFocus()
-	more.Children(func() { sidebarIcon(c, iconEllipsis, p.TextMuted) })
-	more.PopoverMenuButton(func(m *ui.Menu) {
-		a.moreMenu(m, d)
-		if !sidebar && m.Item("Toggle Sidebar").Shortcut(ui.Cmd|ui.Shift, ui.KeyL).Chosen() {
-			a.ToggleSidebar()
+	var dots ui.Element
+	if d.Kind == KindMarkdown {
+		dots = chromeButton(c.Key("title-outline"), p, "Outline").Width(titleButton).KeepFocus().HasPopup(ui.PopupTree)
+		if dots.Clicked() {
+			a.outlinePopoverOpen, a.wordCountOpen = !a.outlinePopoverOpen, false
 		}
-	}, ui.PopoverMenuButtonOptions{Open: &a.moreOpen, At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
+		dots.Expanded(a.outlinePopoverOpen)
+	} else {
+		dots = chromeButton(c.Key("title-more"), p, "More").Width(titleButton).KeepFocus()
+		dots.PopoverMenuButton(func(m *ui.Menu) {
+			a.moreMenu(m, d)
+			if !sidebar && m.Item("Toggle Sidebar").Shortcut(ui.Cmd|ui.Shift, ui.KeyL).Chosen() {
+				a.ToggleSidebar()
+			}
+		}, ui.PopoverMenuButtonOptions{Open: &a.moreOpen, At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
+	}
+	dots.Children(func() { sidebarIcon(c, iconEllipsis, p.TextMuted) })
 	if sidebar {
 		a.sidebarToggle(c, p)
 	}
 	if !countVisible {
-		count = more
+		count = dots
 	}
-	a.titlePopovers(c, d, p, count, more)
-}
-
-func (d *TabDoc) hasWordCount() bool {
-	return d.Kind == KindMarkdown || d.Kind == KindWord
+	a.titlePopovers(c, d, p, count, dots)
 }
 
 func (a *App) titleShortcut(c *ui.Context, d *TabDoc, p theme.Palette) {
@@ -199,7 +203,7 @@ func accessoryText(c *ui.Context, pal theme.Palette, label, caption string) ui.E
 	return b
 }
 
-func (a *App) titlePopovers(c *ui.Context, doc *TabDoc, pal theme.Palette, count, more ui.Element) {
+func (a *App) titlePopovers(c *ui.Context, doc *TabDoc, pal theme.Palette, count, dots ui.Element) {
 	if a.wordCountOpen {
 		doc.updateWordCount()
 		ui.Popover(c, count, &a.wordCountOpen, func() {
@@ -213,19 +217,23 @@ func (a *App) titlePopovers(c *ui.Context, doc *TabDoc, pal theme.Palette, count
 			})
 		}).AttachTo(count, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 	}
-	if a.outlinePopoverOpen {
-		ui.Popover(c, more, &a.outlinePopoverOpen, func() {
-			ui.Column(c).Width(230).Height(float32(min(350, 32+32*max(1, len(doc.outlineHeadings()))))).Children(func() {
-				ui.Row(c).FillWidth().Height(32).Shrink(0).PaddingX(6).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "Outline").Grow(1).FontSize(13).Bold().TextColor(pal.Text)
-					if accessoryText(c, pal, "Pin Outline", "Pin Outline").Clicked() {
-						a.outlinePopoverOpen = false
-						a.showSidebar, a.outlineOpen = true, true
-						a.searchOpen, a.folderMenuOpen, a.fileFilter = false, false, ""
-					}
-				})
-				a.renderOutline(c, doc, pal, "")
+	if doc.Kind == KindMarkdown && a.outlinePopoverOpen {
+		ui.PopoverBase(c, dots, &a.outlinePopoverOpen, func(panel ui.Element) {
+			panel.AttachTo(dots, ui.AnchorBottomEnd, ui.AnchorTopEnd).MarginTop(3).Width(300).
+				Background(pal.PaperBg).Radius(4).Border(1, pal.GridLine).Shadow(0, 5, 18, 0, ui.RGBA(0, 0, 0, 0.10))
+			header := ui.Row(c).FillWidth().Height(49).Shrink(0).PaddingX(19).AlignItems(ui.Center).
+				BorderWidth(0, 0, 1, 0).BorderColor(pal.Surface)
+			header.Children(func() {
+				ui.Text(c, "Outline").FontSize(21).TextColor(pal.Text)
+				pin := chromeButton(c.Key("pin-outline"), pal, "Pin Outline").KeepFocus().Width(24).Absolute().Top(1).Right(11)
+				if panel.Hovered() || pin.FocusVisible() || c.Preferences().NoHover {
+					pin.Children(func() { sidebarIcon(c, iconPinOutline, pal.FileMarker) })
+				}
+				if pin.Clicked() {
+					a.showOutlineSidebar()
+				}
 			})
-		}).AttachTo(more, ui.AnchorBottomEnd, ui.AnchorTopEnd)
+			a.renderOutline(c, doc, pal, "", true)
+		})
 	}
 }

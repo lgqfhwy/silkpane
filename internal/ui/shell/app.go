@@ -895,9 +895,13 @@ func (a *App) commandItems() []command.Item {
 			items = append(items, command.Item{ID: "file.pdf", Title: "Export Vector PDF & Preview", Detail: "Open the PDF after exporting", Keywords: "export pdf print", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyE}})
 		}
 		add := func(id, title string) { items = append(items, command.Item{ID: id, Title: title}) }
-		add("view.more", "More document actions…")
+		if d.Kind != KindMarkdown {
+			add("view.more", "More document actions…")
+		}
 		switch d.Kind {
 		case KindMarkdown:
+			add("view.outline", "Show Outline Popover")
+			add("view.count", "Word Count")
 			add("view.focus", "Toggle paragraph focus")
 			add("view.mdmode", "Cycle Markdown View (Live / Source / Split)")
 			add("conv.md2docx", "Convert Markdown → Word (.docx)")
@@ -938,11 +942,13 @@ func (a *App) runCommand(c *ui.Context, id string) {
 		}
 		switch id {
 		case "outline":
-			a.showSidebar, a.outlineOpen, a.searchOpen = true, true, false
-			a.fileFilter = ""
+			a.showOutlineSidebar()
 			return
 		case "view.more":
 			a.moreOpen = true
+			return
+		case "view.outline", "view.count":
+			a.outlinePopoverOpen, a.wordCountOpen = id == "view.outline", id == "view.count"
 			return
 		case "tools":
 			d.toggleTools()

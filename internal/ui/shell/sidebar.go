@@ -71,7 +71,7 @@ func (a *App) renderSidebar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH 
 			doc.ShowSlides = false
 			a.renderSlideStrip(c, doc, pal, false)
 		} else if a.outlineOpen {
-			a.renderOutline(c, doc, pal, a.fileFilter)
+			a.renderOutline(c, doc, pal, a.fileFilter, false)
 		} else {
 			a.renderFiles(c, doc, pal)
 		}
@@ -429,7 +429,13 @@ func (a *App) navigate(d *TabDoc, i int) {
 	a.outlinePopoverOpen = false
 }
 
-func (a *App) renderOutline(c *ui.Context, doc *TabDoc, pal theme.Palette, filter string) {
+func (a *App) showOutlineSidebar() {
+	a.outlinePopoverOpen = false
+	a.showSidebar, a.outlineOpen = true, true
+	a.searchOpen, a.folderMenuOpen, a.fileFilter = false, false, ""
+}
+
+func (a *App) renderOutline(c *ui.Context, doc *TabDoc, pal theme.Palette, filter string, popover bool) {
 	headings := doc.outlineHeadings()
 	activeLine := -1
 	if len(headings) > 0 {
@@ -449,20 +455,38 @@ func (a *App) renderOutline(c *ui.Context, doc *TabDoc, pal theme.Palette, filte
 			}
 		}
 	}
-	if len(headings) == 0 {
+	if len(headings) == 0 && !popover {
 		hint := "Outline is empty"
 		if filter != "" {
 			hint = "No matching headings"
 		}
 		sidebarHint(c, pal, hint)
 	}
-	ui.List(c.Key("markdown-outline"), nil, len(headings)).FillWidth().Grow(1).Rows(func(r ui.ListRow) {
+	list := ui.List(c.Key("markdown-outline"), nil, len(headings)).FillWidth()
+	if popover {
+		_, height := c.Size()
+		// Leave room for the title bar, fixed header, list margins and window edge.
+		list.Role(ui.RoleTree).MarginY(8).MaxHeight(min(440, height-max(32, c.TitleBar().Height)-80)).Shrink(0)
+	} else {
+		list.Grow(1)
+	}
+	list.Rows(func(r ui.ListRow) {
 		h := headings[r.Index]
 		active := h.Line == activeLine
-		b := ui.ButtonBase(r.Context).Role(ui.RoleTreeItem).Label(h.Text).AccessSelected(active).KeepFocus().FillWidth().Height(32).AlignItems(ui.Center).Justify(ui.Start).
-			Padding(0, 12, 0, float32(16+14*(h.Level-1))).Clip().Cursor(ui.CursorPointer)
-		styleSidebarRow(b, pal, active)
-		b.Children(func() { ui.Text(r.Context, h.Text).SingleLine().FontSize(13.5).TextColor(pal.Text) })
+		b := ui.ButtonBase(r.Context).Role(ui.RoleTreeItem).Label(h.Text).AccessSelected(active).KeepFocus().
+			FillWidth().Justify(ui.Start).Clip().Cursor(ui.CursorPointer)
+		indent := float32(14 * (h.Level - 1))
+		if popover {
+			b.Padding(4, 17, 4, 17+indent)
+			if b.Hovered() {
+				b.Background(pal.Surface)
+			}
+			b.Children(func() { ui.Text(r.Context, h.Text).FillWidth().FontSize(14).FixedLineHeight(22).TextColor(pal.Text) })
+		} else {
+			b.Height(32).Padding(0, 12, 0, 16+indent)
+			styleSidebarRow(b, pal, active)
+			b.Children(func() { ui.Text(r.Context, h.Text).SingleLine().FontSize(13.5).TextColor(pal.Text) })
+		}
 		if b.Clicked() {
 			a.navigate(doc, h.Line)
 		}
