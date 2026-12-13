@@ -2,6 +2,7 @@ package shell
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/png"
 	"math"
@@ -33,11 +34,13 @@ func TestPowerPointEditing(t *testing.T) {
 		}
 		return sh
 	}
+	click("Insert")
 	click("+ Slide")
 	click("+ Text")
 	if selected().Kind != ppt.ShapeText {
 		t.Fatal("text insertion")
 	}
+	click("Format")
 	click("B")
 	click("I")
 	click("C")
@@ -175,18 +178,28 @@ func TestPowerPointEditing(t *testing.T) {
 	if sh.H == oh || math.Abs(float64(sh.W/sh.H-ow/oh)) < .01 {
 		t.Fatal("edge resize")
 	}
-	click("Slides")
-	click("Duplicate slide")
+
+	slideAction := func(name string) {
+		t.Helper()
+		if err := tt.RightClick(fmt.Sprintf("Slide %d", d.SlideIdx+1)); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.ChooseMenuItem(name); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	slideAction("Duplicate slide")
 	if d.SlideIdx != 3 || len(d.Deck.Slides) != 4 {
 		t.Fatal("slide duplicate")
 	}
 	part := d.Deck.Slides[3].Part
-	click("Move slide up")
+	slideAction("Move slide up")
 	if d.SlideIdx != 2 || d.Deck.Slides[2].Part != part {
 		t.Fatal("move up")
 	}
-	click("Move slide down")
-	click("Delete slide")
+	slideAction("Move slide down")
+	slideAction("Delete slide")
 	if len(d.Deck.Slides) != 3 {
 		t.Fatal("slide delete")
 	}
@@ -232,6 +245,10 @@ func TestInlineTextCommitBlurAndCancel(t *testing.T) {
 	a.NewSample(KindPPT)
 	d := a.activeDoc()
 	tt := ui.NewTester(a.View, 1180, 780)
+	if err := tt.Click("Insert"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("+ Text"); err != nil {
 		t.Fatal(err)
 	}

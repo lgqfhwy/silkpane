@@ -22,37 +22,49 @@ var paperTheme = theme.Default().ToUITheme()
 
 // App owns the Silkpane desktop workspace.
 type App struct {
-	pptClipboard       *ppt.Shape
-	Win                *mygo.Window
-	tabs               []*TabDoc
-	activeIdx          int
-	nextID             int
-	showSidebar        bool
-	sidebarWidth       float32
-	searchOpen         bool
-	outlineOpen        bool
-	flatFiles          bool
-	folderMenuOpen     bool
-	titleMenuOpen      bool
-	accessoryDocID     int
-	wordCountOpen      bool
-	outlinePopoverOpen bool
-	recentWorkspaces   []string
-	searchOptions      searchOptions
-	workspaceRoot      string
-	files              workspaceTree
-	fileFilter         string
-	filterFocused      bool
-	dragWidth          float32
-	resizing           bool
-	palette            command.State
-	statusNote         string
-	fileDragOver       bool
-	welcomeNewOpen     bool
-	welcomeOpenMenu    bool
-	pdfHost            pdfHost
-	pdfMenuItems       []*mygo.MenuItem
-	pdfMenuEnabled     bool
+	pptClipboard                    *ppt.Shape
+	Win                             *mygo.Window
+	tabs                            []*TabDoc
+	activeIdx                       int
+	nextID                          int
+	showSidebar                     bool
+	sidebarWidth                    float32
+	searchOpen                      bool
+	outlineOpen                     bool
+	flatFiles                       bool
+	folderMenuOpen                  bool
+	titleMenuOpen                   bool
+	accessoryDocID                  int
+	wordCountOpen                   bool
+	outlinePopoverOpen              bool
+	recentWorkspaces                []string
+	searchOptions                   searchOptions
+	workspaceRoot                   string
+	files                           workspaceTree
+	fileFilter                      string
+	filterFocused                   bool
+	dragWidth                       float32
+	resizing                        bool
+	palette                         command.State
+	statusNote                      string
+	failure                         string
+	retryPath                       string
+	failedDoc                       *TabDoc
+	tabsOnly                        bool
+	closeDoc                        *TabDoc
+	closeAll, quitting, savingClose bool
+
+	paneWidth       float32
+	compact         bool
+	fileDragOver    bool
+	welcomeNewOpen  bool
+	welcomeOpenMenu bool
+	pdfHost         pdfHost
+	pdfMenuItems    []*mygo.MenuItem
+	zoomMenuItems   []*mygo.MenuItem
+	saveMenuItems   []*mygo.MenuItem
+	exportMenuItem  *mygo.MenuItem
+	displayed       *TabDoc
 }
 
 // NewApp constructs the Silkpane application state.
@@ -86,7 +98,7 @@ func (a *App) openPath(path string, replace bool) {
 			return
 		}
 		if !info.Mode().IsRegular() {
-			a.statusNote = "Cannot open " + path
+			a.openError(path, "Cannot open "+path)
 			a.refreshWindow()
 			return
 		}
@@ -106,17 +118,24 @@ func (a *App) openPath(path string, replace bool) {
 	}
 	doc, err := openDocument(a.allocID(), path, onPDFReady, a.Win != nil)
 	if err != nil {
-		a.statusNote = fmt.Sprintf("Open failed: %v", err)
+		a.openError(path, fmt.Sprintf("Open failed: %v", err))
 		a.refreshWindow()
 		return
+	}
+	if a.retryPath == path {
+		a.failure, a.retryPath, a.failedDoc = "", "", nil
 	}
 	if a.workspaceRoot == "" {
 		a.setWorkspace(filepath.Dir(path))
 	}
-	a.statusNote = "Opened " + doc.Title
+	a.statusNote = ""
 	if active := a.activeDoc(); replace && active != nil && a.canReplace(active) {
 		if active.Kind == KindPDF {
 			a.pdfHost.detach()
+		}
+		if active == a.failedDoc {
+			a.failedDoc = nil
+			a.failure = ""
 		}
 		active.Close()
 		a.tabs[a.activeIdx] = doc
@@ -124,7 +143,7 @@ func (a *App) openPath(path string, replace bool) {
 		a.tabs = append(a.tabs, doc)
 		a.activeIdx = len(a.tabs) - 1
 	}
-	a.syncPDFState()
+	a.syncDocumentState()
 	a.refreshWindow()
 }
 
@@ -145,7 +164,7 @@ func (a *App) canReplace(active *TabDoc) bool {
 		return false
 	}
 	if err := active.Save(active.Path); err != nil {
-		a.statusNote = fmt.Sprintf("Save failed for %s: %v", active.filename(), err)
+		a.saveError(active, err)
 		return false
 	}
 	return true
@@ -240,8 +259,23 @@ func (a *App) closeTab(idx int) {
 	if idx < 0 || idx >= len(a.tabs) {
 		return
 	}
+	if a.closeDoc != nil {
+		return
+	}
+	if dirty(a.tabs[idx]) {
+		a.promptClose(a.tabs[idx])
+		return
+	}
+	a.dropTab(idx)
+}
+
+func (a *App) dropTab(idx int) {
 	if a.tabs[idx].Kind == KindPDF && idx == a.activeIdx {
 		a.pdfHost.detach()
+	}
+	if a.failedDoc == a.tabs[idx] {
+		a.failedDoc = nil
+		a.failure = ""
 	}
 	a.tabs[idx].Close()
 	a.tabs = append(a.tabs[:idx], a.tabs[idx+1:]...)
@@ -250,7 +284,7 @@ func (a *App) closeTab(idx int) {
 	} else if a.activeIdx >= len(a.tabs) {
 		a.activeIdx = len(a.tabs) - 1
 	}
-	a.syncPDFState()
+	a.syncDocumentState()
 	a.refreshWindow()
 }
 
@@ -261,32 +295,61 @@ func (a *App) CloseActiveTab() {
 	}
 }
 
-// BindPDFMenu registers native menu items that are enabled only while an unlocked PDF tab is active.
-func (a *App) BindPDFMenu(items ...*mygo.MenuItem) {
-	a.pdfMenuItems = items
-	a.pdfMenuEnabled = false
-	for _, it := range items {
-		if it != nil {
-			it.SetEnabled(false)
-		}
-	}
-	a.syncPDFState()
+// BindDocumentMenu keeps native accelerators in sync with the active tab.
+func (a *App) BindDocumentMenu(save, saveAs, export *mygo.MenuItem, find, zoom []*mygo.MenuItem) {
+	a.saveMenuItems = []*mygo.MenuItem{save, saveAs}
+	a.exportMenuItem = export
+	a.pdfMenuItems, a.zoomMenuItems = find, zoom
+	a.syncDocumentState()
 }
 
-func (a *App) syncPDFState() {
+func setMenuEnabled(it *mygo.MenuItem, enabled bool) {
+	if it != nil && it.IsEnabled() != enabled {
+		it.SetEnabled(enabled)
+	}
+}
+
+func (a *App) syncDocumentState() {
 	doc := a.activeDoc()
-	activeUnlockedPDF := doc != nil && doc.Kind == KindPDF &&
+	if doc != a.displayed {
+		if a.displayed != nil {
+			a.displayed.releaseImages()
+		}
+		a.displayed = doc
+	}
+	pdf := doc != nil && doc.Kind == KindPDF &&
 		((doc.PDFNative != nil && !doc.PDFNative.locked) || fallbackPDFUnlocked(doc))
-	if doc == nil || doc.Kind != KindPDF || doc.PDFNative == nil || doc.PDFNative.locked {
+	if !pdf || doc.PDFNative == nil {
 		a.pdfHost.detach()
 	}
-	if activeUnlockedPDF != a.pdfMenuEnabled {
-		a.pdfMenuEnabled = activeUnlockedPDF
-		for _, it := range a.pdfMenuItems {
-			if it != nil {
-				it.SetEnabled(activeUnlockedPDF)
-			}
-		}
+	for _, it := range a.pdfMenuItems {
+		setMenuEnabled(it, pdf)
+	}
+	for _, it := range a.zoomMenuItems {
+		setMenuEnabled(it, pdf || doc != nil && doc.picture != nil && doc.picture.src != nil)
+	}
+	for _, it := range a.saveMenuItems {
+		setMenuEnabled(it, doc.canSave())
+	}
+	setMenuEnabled(a.exportMenuItem, doc.canExport())
+}
+
+// Zoom handles the native View menu for both images and PDFs.
+func (a *App) Zoom(key ui.Key) {
+	if d := a.activeDoc(); d != nil && d.picture != nil {
+		d.picture.zoomKey(key)
+		a.refreshWindow()
+		return
+	}
+	switch key {
+	case ui.KeyEqual:
+		a.PDFZoomIn()
+	case ui.KeyMinus:
+		a.PDFZoomOut()
+	case ui.Key0:
+		a.PDFActualSize()
+	case ui.Key9:
+		a.PDFFitWidth()
 	}
 }
 
@@ -296,6 +359,7 @@ func (a *App) PDFFind() {
 	if doc == nil || doc.Kind != KindPDF {
 		return
 	}
+	doc.findOpen = true
 	doc.PDFFindFocus = true
 	a.pdfHost.restoreSurfaceFocus(a.Win)
 	a.refreshWindow()
@@ -415,6 +479,7 @@ func (a *App) OpenDialog() {
 			Multiple: true,
 			Filters: []mygo.FileFilter{
 				{Name: "All Files", Extensions: []string{"*"}},
+				{Name: "Images", Extensions: pictureExtensions},
 				{Name: "Code & Config Files", Extensions: codeExts},
 				{Name: "Office & Text", Extensions: []string{"md", "markdown", "docx", "xlsx", "csv", "tsv", "pptx", "pdf", "txt", "log", "json", "jsonl", "html", "htm"}},
 				{Name: "Word / Excel / PPT", Extensions: []string{"docx", "xlsx", "csv", "pptx"}},
@@ -436,47 +501,16 @@ func (a *App) OpenDialog() {
 // SaveActive saves the active document or prompts Save As if untitled.
 func (a *App) SaveActive(saveAs bool) {
 	doc := a.activeDoc()
-	if doc == nil || doc.Kind == KindPDF {
+	if !doc.canSave() {
 		return
 	}
-	if !saveAs && doc.Path != "" {
-		if err := doc.Save(doc.Path); err != nil {
-			a.statusNote = fmt.Sprintf("Save failed: %v", err)
-		} else {
-			a.statusNote = "Saved " + filepath.Base(doc.Path)
-		}
-		a.refreshWindow()
-		return
-	}
-	defaultName := doc.Title
-	if defaultName == "" {
-		defaultName = "Untitled" + doc.Kind.DefaultExt()
-	}
-	go func() {
-		out, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Parent:      a.Win,
-			Title:       "Save Document",
-			DefaultPath: defaultName,
-		})
-		if err != nil || out == "" {
-			return
-		}
-		if a.Win != nil {
-			a.Win.Update(func() {
-				if err := doc.Save(out); err != nil {
-					a.statusNote = fmt.Sprintf("Save failed: %v", err)
-				} else {
-					a.statusNote = "Saved " + filepath.Base(out)
-				}
-			})
-		}
-	}()
+	a.saveDocument(doc, saveAs, false)
 }
 
 // ExportActivePDF exports the current document to a vector PDF and opens it in a new tab!
 func (a *App) ExportActivePDF() {
 	doc := a.activeDoc()
-	if doc == nil || doc.Kind == KindPDF {
+	if !doc.canExport() {
 		return
 	}
 	base := strings.TrimSuffix(doc.Title, filepath.Ext(doc.Title))
@@ -495,7 +529,7 @@ func (a *App) ExportActivePDF() {
 		}
 		if err := doc.ExportPDF(out); err != nil {
 			if a.Win != nil {
-				a.Win.Update(func() { a.statusNote = fmt.Sprintf("PDF export error: %v", err) })
+				a.Win.Update(func() { a.fail(fmt.Sprintf("PDF export error: %v", err)) })
 			}
 			return
 		}
@@ -595,7 +629,6 @@ func (a *App) View(c *ui.Context) {
 
 	root.Children(func() {
 		doc := a.activeDoc()
-		a.syncPDFState()
 		if doc != nil {
 			doc.refreshStructure()
 		}
@@ -606,7 +639,10 @@ func (a *App) View(c *ui.Context) {
 		barH := max(float32(26), tb.Height)
 		leadPad := max(float32(14), tb.Left+8)
 		a.filterFocused = false
+		a.paneWidth, _ = c.Size()
 		if sidebarVisible {
+			a.sidebarWidth = min(a.sidebarWidth, max(180, a.paneWidth-420))
+			a.paneWidth -= a.sidebarWidth
 			a.renderSidebar(c, doc, pal, barH)
 			if next := a.activeDoc(); next != doc {
 				doc = next
@@ -624,6 +660,9 @@ func (a *App) View(c *ui.Context) {
 				}
 			}
 
+			if a.failure != "" {
+				a.errorNotice(c, pal)
+			}
 			ui.Column(c.Key("document-pane")).Label("Document area").Grow(1).Height(0).FillWidth().Children(func() {
 				if doc == nil {
 					a.renderWelcomeLauncher(c, pal)
@@ -631,35 +670,40 @@ func (a *App) View(c *ui.Context) {
 					switch doc.Kind {
 					case KindMarkdown:
 						a.renderMarkdownView(c, doc, pal)
+					case KindImage:
+						a.renderPicture(c, doc, pal)
 					case KindWord:
 						a.renderWordView(c, doc, pal)
+						a.officeFind(c, doc, pal)
 					case KindExcel:
 						a.renderExcelView(c, doc, pal)
 					case KindPPT:
 						a.renderPPTView(c, doc, pal)
+						a.officeFind(c, doc, pal)
 					case KindPDF:
 						a.renderPDFView(c, doc, pal)
-					case KindCode:
+					case KindCode, KindHTML:
 						a.renderCodeView(c, doc, pal)
 					case KindTXT:
 						a.renderTXTView(c, doc, pal)
 					case KindJSON:
 						a.renderJSONView(c, doc, pal)
-					case KindHTML:
-						a.renderHTMLView(c, doc, pal)
+
 					}
 				}
 			})
-			if doc != nil && doc.Kind != KindMarkdown && !presenting {
-				a.renderStatusBar(c, doc, pal)
-			}
+
 		})
 	})
 
+	a.syncDocumentState()
+	a.closeDialog(c, pal)
 	// Global Cmd+K Command Palette overlay
 	var items []command.Item
 	if a.palette.Open {
 		items = a.commandItems()
+	} else {
+		a.tabsOnly = false
 	}
 	if id, chosen := command.Palette(c, &a.palette, items); chosen {
 		a.runCommand(c, id)
@@ -687,14 +731,14 @@ func (a *App) documentMenu(m *ui.Menu) {
 		mygo.Shell.ShowItemInFolder(doc.Path)
 	}
 	m.Separator()
-	readOnly := doc.Kind == KindPDF
+	readOnly := !doc.canSave()
 	if m.Item("Save").Shortcut(ui.Cmd, ui.KeyS).Disabled(readOnly).Chosen() {
 		a.SaveActive(false)
 	}
 	if m.Item("Save As…").Shortcut(ui.Cmd|ui.Shift, ui.KeyS).Disabled(readOnly).Chosen() {
 		a.SaveActive(true)
 	}
-	if m.Item("Export PDF…").Shortcut(ui.Cmd|ui.Shift, ui.KeyE).Disabled(readOnly).Chosen() {
+	if m.Item("Export PDF…").Shortcut(ui.Cmd|ui.Shift, ui.KeyE).Disabled(!doc.canExport() || doc.LargeText != nil).Chosen() {
 		a.ExportActivePDF()
 	}
 	if doc.Kind == KindMarkdown {
@@ -706,6 +750,14 @@ func (a *App) documentMenu(m *ui.Menu) {
 		if m.Item(label).Shortcut(ui.Cmd, ui.KeySlash).Chosen() {
 			doc.toggleSourceMode()
 		}
+	}
+	a.viewMenu(m, doc)
+	m.Separator()
+	if m.Item("New Tab").Shortcut(ui.Cmd, ui.KeyT).Chosen() {
+		a.newTab()
+	}
+	if m.Item("Close Tab").Shortcut(ui.Cmd, ui.KeyW).Chosen() {
+		a.CloseActiveTab()
 	}
 }
 
@@ -724,10 +776,25 @@ func (a *App) renderTitleBar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH
 		a.wordCountOpen, a.outlinePopoverOpen = false, false
 	}
 	bar.Children(func() {
+		a.compact = a.paneWidth-2*inset < 560
+		extra := a.titleTools(c, doc, pal, leadPad, barH)
+		if extra > 0 {
+			pad := leadPad + extra + 6
+			if 2*pad+140 > a.paneWidth {
+				bar.Padding(0, right, 0, pad)
+			} else {
+				bar.Padding(0, pad)
+			}
+		}
 		if source || bar.Hovered() || a.wordCountOpen || a.outlinePopoverOpen {
 			group := ui.Row(c.Key("title-accessories")).Absolute().Right(right).Top(0).Bottom(0).AlignItems(ui.Center).Gap(6)
 			group.Children(func() { a.titleAccessories(c, doc, pal, source) })
-			bar.Padding(0, max(inset, right+group.Bounds().W))
+			pad := max(inset, leadPad+extra+6, right+group.Bounds().W)
+			if 2*pad+140 > a.paneWidth && extra > 0 {
+				bar.Padding(0, right+group.Bounds().W, 0, leadPad+extra+6)
+			} else {
+				bar.Padding(0, pad)
+			}
 		}
 		if doc == nil {
 			return
@@ -738,7 +805,7 @@ func (a *App) renderTitleBar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH
 		b.PopoverMenuButton(a.documentMenu, ui.PopoverMenuButtonOptions{Open: &a.titleMenuOpen})
 		b.Children(func() {
 			sidebarIcon(c, iconPage, pal.TextMuted)
-			ui.Text(c, doc.filename()).SingleLine().FontSize(12.5).FontWeight(500).TextColor(ink)
+			ui.Text(c, doc.filename()).SingleLine().TruncateMiddle().FontSize(12.5).FontWeight(500).TextColor(ink)
 			if doc.Dirty {
 				ui.Text(c, "— Edited").SingleLine().Shrink(0).FontSize(12.5).TextColor(pal.TextMuted)
 			}
@@ -766,7 +833,7 @@ func (a *App) titleAccessories(c *ui.Context, doc *TabDoc, pal theme.Palette, so
 		}
 		return
 	}
-	if doc != nil && (doc.Editor != nil || doc.WordDoc != nil || doc.LargeText != nil) {
+	if doc != nil && doc.LargeText == nil && !doc.logView && (doc.Kind == KindMarkdown || doc.Kind == KindWord || doc.Kind == KindTXT) && (doc.Kind == KindMarkdown || a.paneWidth > 600) {
 		if !doc.updateWordCount() {
 			c.Invalidate()
 		}
@@ -822,7 +889,10 @@ func (a *App) renderTabBar(c *ui.Context, pal theme.Palette) {
 	inactive, line := ui.RGB(240, 240, 240), ui.RGB(226, 226, 226)
 	ui.Row(c.Key("tabs")).Role(ui.RoleTabList).Label("Document tabs").FillWidth().Height(26).Shrink(0).Children(func() {
 		closeIdx := -1
-		for i, doc := range a.tabs {
+		count := min(len(a.tabs), max(1, int((a.paneWidth-60)/125)))
+		start := max(0, min(a.activeIdx-count/2, len(a.tabs)-count))
+		for i := start; i < start+count; i++ {
+			doc := a.tabs[i]
 			active := i == a.activeIdx
 			tab := ui.ButtonBase(c.Key(doc.ID)).Role(ui.RoleTab).AccessSelected(active).Label(doc.filename()).KeepFocus().
 				Grow(1).Width(0).Height(26).Center().Clip().Cursor(ui.CursorPointer)
@@ -837,7 +907,7 @@ func (a *App) renderTabBar(c *ui.Context, pal theme.Palette) {
 					ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).Width(1).Background(line)
 				}
 				ui.Row(c).Absolute().Left(22).Right(22).Top(0).Bottom(0).Center().Clip().Children(func() {
-					ui.Text(c, doc.filename()).SingleLine().FontSize(12).FontWeight(weight).TextColor(ink)
+					ui.Text(c, doc.filename()).SingleLine().TruncateMiddle().FontSize(12).FontWeight(weight).TextColor(ink).Tooltip(doc.filename())
 				})
 				if tab.Hovered() {
 					b := sidebarAction(c.Key("close"), pal, "Close "+doc.filename(), "×").KeepFocus().Absolute().Left(3).Top(4).Size(18, 18)
@@ -851,6 +921,12 @@ func (a *App) renderTabBar(c *ui.Context, pal theme.Palette) {
 			if tab.Clicked() {
 				a.activeIdx = i
 				a.statusNote = ""
+			}
+		}
+		if count < len(a.tabs) {
+			if quiet(c, pal, "All tabs", "…", false).Clicked() {
+				a.tabsOnly = true
+				a.OpenPalette()
 			}
 		}
 		if closeIdx >= 0 {
@@ -872,93 +948,121 @@ func (a *App) renderTabBar(c *ui.Context, pal theme.Palette) {
 
 const footerHeight = 30
 
-func (a *App) renderStatusBar(c *ui.Context, doc *TabDoc, pal theme.Palette) {
-	ui.Row(c).Label("Document status bar").FillWidth().Height(footerHeight).Shrink(0).Padding(0, 14).Gap(14).AlignItems(ui.Center).
-		Background(pal.PaperBg).BorderWidth(1, 0, 0, 0).BorderColor(pal.Border).Children(func() {
-		ui.Text(c, doc.DisplayBadge()).FontSize(10.5).Bold().TextColor(pal.Accent)
-
-		detail := ""
-		switch doc.Kind {
-		case KindWord:
-			detail = wordStatusText(doc)
-		case KindExcel:
-			if doc.Workbook != nil && doc.SheetIdx < len(doc.Workbook.Sheets) {
-				cellRef := excel.CellName(doc.SelRow, doc.SelCol)
-				val := excel.FormatDisplay(doc.Workbook.GetValue(doc.SheetIdx, doc.SelRow, doc.SelCol), doc.Workbook.GetCellStyle(doc.SheetIdx, doc.SelRow, doc.SelCol))
-				detail = fmt.Sprintf("%s · %s = %s", doc.Workbook.Sheets[doc.SheetIdx].Name, cellRef, val)
-			}
-		case KindPPT:
-			if doc.Deck != nil {
-				detail = fmt.Sprintf("Slide %d / %d · 16:9 Vector Stage", doc.SlideIdx+1, len(doc.Deck.Slides))
-			}
-		case KindPDF:
-			var n int
-			var backend string
-			if doc.PDFNative != nil {
-				n = doc.PDFNative.pageCount
-				backend = "macOS PDFKit (0 MB)"
-			} else {
-				n, backend = fallbackPDFStatus(doc)
-			}
-			if backend != "" {
-				unit := "pages"
-				if n == 1 {
-					unit = "page"
-				}
-				detail = fmt.Sprintf("%d %s · %s", n, unit, backend)
-			}
-		case KindJSON:
-			if doc.JSONValid {
-				detail = "Valid JSON · gjson + pretty"
-			} else {
-				detail = "Invalid JSON"
-			}
-		case KindHTML:
-			detail = fmt.Sprintf("%d blocks · Zero-Browser HTML5", len(doc.HTMLBlocks))
-		case KindTXT, KindCode:
-			if doc.LargeText != nil {
-				detail = fmt.Sprintf("%d lines · mmap SWAR · %s", doc.LargeText.LineCount(), doc.Encoding)
-			} else if doc.Editor != nil {
-				detail = fmt.Sprintf("%d lines · %s", doc.Editor.Buffer.LineCount(), doc.Encoding)
-			}
-		}
-		ui.Text(c, detail).FontSize(11).TextColor(pal.TextMuted)
-		if a.statusNote != "" {
-			ui.Box(c).Grow(1)
-			ui.Text(c, a.statusNote).FontSize(11).TextColor(pal.TextMuted)
-		}
-	})
-}
-
 func (a *App) commandItems() []command.Item {
 	openTitle := "Open File…"
 	if osutil.SupportsUnifiedOpen {
 		openTitle = "Open…"
 	}
-	return []command.Item{
-		{ID: "file.open", Title: openTitle, Detail: "Word, Excel, PPT, Markdown, PDF, text, source code, and folders", Keywords: "open load file folder", Shortcut: command.Shortcut{Mods: ui.Cmd, Key: ui.KeyO}},
+	items := []command.Item{
+		{ID: "file.open", Title: openTitle, Detail: "Word, Excel, PPT, Markdown, PDF, images, text, source code, and folders", Keywords: "open load file folder image photo png jpg jpeg svg webp gif bmp", Shortcut: command.Shortcut{Mods: ui.Cmd, Key: ui.KeyO}},
 		{ID: "file.openfolder", Title: "Open Folder… (Workspace Sidebar)", Keywords: "open folder directory workspace"},
-		{ID: "file.save", Title: "Save", Detail: "Atomic lossless save", Keywords: "save write", Shortcut: command.Shortcut{Mods: ui.Cmd, Key: ui.KeyS}},
-		{ID: "file.saveas", Title: "Save As…", Detail: "Save to a new file path", Keywords: "save as", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyS}},
-		{ID: "file.pdf", Title: "Export Vector PDF & Preview", Detail: "Pure Go PDF export + instant native preview", Keywords: "export pdf print", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyE}},
-		{ID: "new.md", Title: "New Markdown Document", Detail: "Typora Live Preview", Keywords: "new markdown md"},
-		{ID: "new.docx", Title: "New Word Document (.docx)", Detail: "Flow & A4 Print modes", Keywords: "new word docx"},
-		{ID: "new.xlsx", Title: "New Excel Spreadsheet (.xlsx)", Detail: "120fps virtual grid + DAG formulas", Keywords: "new excel sheet xlsx csv"},
-		{ID: "new.pptx", Title: "New PowerPoint Deck (.pptx)", Detail: "16:9 vector canvas + presenter mode", Keywords: "new ppt slide presentation"},
-		{ID: "new.json", Title: "New JSON Document", Detail: "Source + Tree + gjson query", Keywords: "new json"},
-		{ID: "new.html", Title: "New HTML Document", Detail: "Zero-browser HTML5 preview", Keywords: "new html"},
+		{ID: "new.md", Title: "New Markdown Document", Detail: "Live preview", Keywords: "new markdown md"},
+		{ID: "new.docx", Title: "New Word Document (.docx)", Detail: "Editable page layout", Keywords: "new word docx"},
+		{ID: "new.xlsx", Title: "New Excel Spreadsheet (.xlsx)", Detail: "Sheets and formulas", Keywords: "new excel sheet xlsx csv"},
+		{ID: "new.pptx", Title: "New PowerPoint Deck (.pptx)", Detail: "Slides and presentation mode", Keywords: "new ppt slide presentation"},
+		{ID: "new.json", Title: "New JSON Document", Detail: "Source, tree and path search", Keywords: "new json"},
+		{ID: "new.html", Title: "New HTML Document", Detail: "HTML source code", Keywords: "new html"},
 		{ID: "new.code", Title: "New Code File", Detail: "Blank Go source file", Keywords: "new code source go"},
 		{ID: "new.txt", Title: "New Plain Text Document", Detail: "Distraction-free plain text", Keywords: "new txt text"},
 		{ID: "view.sidebar", Title: "Toggle Sidebar", Keywords: "workspace files", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyL}},
 		{ID: "view.sidebar.search", Title: "Search Files", Keywords: "filter workspace sidebar", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyF}},
-		{ID: "view.focus", Title: "Toggle Typora Focus Mode", Detail: "Highlight current paragraph", Keywords: "focus zen typewriter"},
-		{ID: "view.mdmode", Title: "Cycle Markdown View (Live / Source / Split)", Keywords: "markdown live source split preview"},
-		{ID: "conv.md2docx", Title: "Convert Markdown → Word (.docx)", Detail: "Opens in a new Word tab", Keywords: "convert markdown word docx"},
-		{ID: "conv.md2pptx", Title: "Convert Markdown → PowerPoint (.pptx)", Detail: "Splits slides by headings / ---", Keywords: "convert markdown ppt slides"},
 	}
+	if d := a.activeDoc(); d != nil {
+		if d.canSave() {
+			items = append(items,
+				command.Item{ID: "file.save", Title: "Save", Detail: "Save current document", Keywords: "save write", Shortcut: command.Shortcut{Mods: ui.Cmd, Key: ui.KeyS}},
+				command.Item{ID: "file.saveas", Title: "Save As…", Detail: "Save to a new file path", Keywords: "save as", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyS}},
+			)
+		}
+		if d.canExport() {
+			items = append(items, command.Item{ID: "file.pdf", Title: "Export Vector PDF & Preview", Detail: "Open the PDF after exporting", Keywords: "export pdf print", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyE}})
+		}
+		add := func(id, title string) { items = append(items, command.Item{ID: id, Title: title}) }
+		switch d.Kind {
+		case KindMarkdown:
+			add("view.focus", "Toggle paragraph focus")
+			add("view.mdmode", "Cycle Markdown View (Live / Source / Split)")
+			add("conv.md2docx", "Convert Markdown → Word (.docx)")
+			add("conv.md2pptx", "Convert Markdown → PowerPoint (.pptx)")
+		case KindWord, KindPPT, KindExcel:
+			add("tools", "Toggle formatting and insert tools")
+		case KindTXT:
+			if d.Editor != nil {
+				add("wrap", "Toggle word wrap")
+				add("lines", "Toggle line numbers")
+				add("mono", "Toggle monospaced text")
+			}
+		case KindCode, KindHTML:
+			if d.Editor != nil {
+				add("wrap", "Toggle word wrap")
+				add("goto", "Go to line")
+				add("copy", "Copy selection or line")
+			}
+
+		case KindJSON:
+			add("query", "Query JSON path")
+		}
+		if d.hasOutline() {
+			add("outline", "Show document navigation")
+		}
+	}
+	if a.tabsOnly {
+		items = nil
+	}
+	for _, d := range a.tabs {
+		if len(a.tabs) > 1 {
+			items = append(items, command.Item{ID: fmt.Sprintf("tab.%d", d.ID), Title: "Switch to " + d.filename(), Detail: d.Path})
+		}
+	}
+	return items
 }
 
 func (a *App) runCommand(c *ui.Context, id string) {
+	d := a.activeDoc()
+	if d != nil {
+		for i, tab := range a.tabs {
+			if id == fmt.Sprintf("tab.%d", tab.ID) {
+				a.activeIdx = i
+				return
+			}
+		}
+		switch id {
+		case "outline":
+			a.showSidebar, a.outlineOpen, a.searchOpen = true, true, false
+			a.fileFilter = ""
+			return
+		case "tools":
+			d.tools = !d.tools
+			return
+		case "lines":
+			d.lines = !d.lines
+			return
+		case "mono":
+			d.mono = !d.mono
+			return
+		case "wrap":
+			d.SoftWrap = !d.SoftWrap
+			if d.Editor != nil {
+				d.Editor.SoftWrap = d.SoftWrap
+			}
+			return
+		case "query":
+			d.findOpen = true
+			d.findFocus = true
+			return
+		case "goto":
+			if d.Editor != nil {
+				d.Editor.Run(editor.GoToLine)
+			}
+			return
+		case "copy":
+			if d.Editor != nil {
+				d.Editor.Run(editor.Copy)
+			}
+			return
+
+		}
+	}
 	switch id {
 	case "file.open":
 		a.OpenDialog()

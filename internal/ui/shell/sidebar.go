@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +16,9 @@ import (
 const fileRowHeight = 32
 
 func (a *App) renderSidebar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH float32) {
+	if !doc.hasOutline() {
+		a.outlineOpen = false
+	}
 	if a.searchOpen && !a.palette.Open && c.Shortcut(0, ui.KeyEscape) {
 		a.ToggleFileSearch()
 	}
@@ -41,12 +45,14 @@ func (a *App) renderSidebar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH 
 			if !controls {
 				return
 			}
-			toggle := sidebarButton(c.Key("mode"), pal, action).Absolute().Left(10).Top(4)
-			toggle.Children(func() { sidebarIcon(c, icon, pal.Text) })
-			if toggle.Clicked() {
-				a.outlineOpen = !a.outlineOpen
-				a.searchOpen = false
-				a.fileFilter = ""
+			if doc.hasOutline() {
+				toggle := sidebarButton(c.Key("mode"), pal, action).Absolute().Left(10).Top(4)
+				toggle.Children(func() { sidebarIcon(c, icon, pal.Text) })
+				if toggle.Clicked() {
+					a.outlineOpen = !a.outlineOpen
+					a.searchOpen = false
+					a.fileFilter = ""
+				}
 			}
 			search := sidebarButton(c.Key("search-toggle"), pal, "Toggle file search").Absolute().Right(10).Top(4).
 				Role(ui.RoleToggleButton).Checked(a.searchOpen).KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyF)
@@ -55,7 +61,13 @@ func (a *App) renderSidebar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH 
 				a.ToggleFileSearch()
 			}
 		})
-		if a.outlineOpen {
+		if a.outlineOpen && doc != nil && doc.Kind == KindPPT && !a.searchOpen {
+			if doc.SlideImages == nil {
+				doc.SlideImages = map[string]*ui.Bitmap{}
+			}
+			doc.ShowSlides = false
+			a.renderSlideStrip(c, doc, pal, false)
+		} else if a.outlineOpen {
 			a.renderOutline(c, doc, pal, a.fileFilter)
 		} else {
 			a.renderFiles(c, doc, pal)
@@ -284,24 +296,139 @@ func (a *App) renderFiles(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 	}
 }
 
-func (doc *TabDoc) outlineHeadings() []mdeng.Heading {
-	if doc == nil || doc.Kind != KindMarkdown || doc.Editor == nil {
+func (d *TabDoc) hasOutline() bool {
+	if d == nil {
+		return false
+	}
+	switch d.Kind {
+	case KindMarkdown, KindCode:
+		return d.Editor != nil
+	case KindWord:
+		return d.WordRT != nil
+	case KindExcel:
+		return d.Workbook != nil && !d.delimited()
+	case KindPPT:
+		return d.Deck != nil
+	case KindPDF:
+		return d.PDFNative != nil && !d.PDFNative.locked || fallbackPDFUnlocked(d)
+	}
+	return false
+}
+
+func (d *TabDoc) outlineHeadings() []mdeng.Heading {
+	if !d.hasOutline() {
 		return nil
 	}
-	if doc.headings == nil {
-		doc.headings = mdeng.ExtractOutline(doc.Editor.Buffer.String())
-		if doc.headings == nil {
-			doc.headings = []mdeng.Heading{}
+	var version uint64
+	if d.Editor != nil {
+		version = d.Editor.Buffer.Version()
+	} else if d.WordRT != nil {
+		version = d.WordRT.Version()
+	}
+	if d.headings != nil && d.navVersion == version {
+		return d.headings
+	}
+	d.navVersion = version
+	d.headings = []mdeng.Heading{}
+	add := func(i, level int, name string) {
+		if name = strings.TrimSpace(name); name != "" {
+			d.headings = append(d.headings, mdeng.Heading{Line: i, Level: level, Text: name})
 		}
 	}
-	return doc.headings
+	switch d.Kind {
+	case KindMarkdown:
+		d.headings = append(d.headings, mdeng.ExtractOutline(d.Editor.Buffer.String())...)
+	case KindWord:
+		for pos, p := range d.WordRT.Text().Paragraphs() {
+			if p.Style.Heading == 0 {
+				continue
+			}
+			var name strings.Builder
+			for _, r := range p.Runs {
+				name.WriteString(r.Text)
+			}
+			add(pos, p.Style.Heading, name.String())
+		}
+	case KindExcel:
+		for i, s := range d.Workbook.Sheets {
+			if !s.Hidden {
+				add(i, 1, s.Name)
+			}
+		}
+	case KindPPT:
+		for i := range d.Deck.Slides {
+			add(i, 1, fmt.Sprintf("Slide %d", i+1))
+		}
+	case KindPDF:
+		n := fallbackPDFPageCount(d)
+		if d.PDFNative != nil {
+			n = d.PDFNative.pageCount
+		}
+		for i := range n {
+			add(i, 1, fmt.Sprintf("Page %d", i+1))
+		}
+	case KindCode:
+		for i := range d.Editor.Buffer.LineCount() {
+			line := strings.TrimSpace(d.Editor.Buffer.Line(i))
+			for _, prefix := range []string{"func ", "type ", "class ", "function ", "def ", "fn ", "struct ", "interface ", "export function ", "async def "} {
+				if strings.HasPrefix(line, prefix) {
+					add(i, 1, strings.TrimSuffix(line, "{"))
+					break
+				}
+			}
+		}
+	}
+	return d.headings
+}
+
+func (d *TabDoc) navigationPosition() int {
+	switch d.Kind {
+	case KindWord:
+		_, at := d.WordRT.Selection()
+		return at
+	case KindPPT:
+		return d.SlideIdx
+	case KindExcel:
+		return d.SheetIdx
+	case KindPDF:
+		if d.PDFNative != nil {
+			return d.PDFNative.savedPage
+		}
+		return d.PDFCurPage
+	}
+	return d.Editor.CursorPos().Line
+}
+
+func (a *App) navigate(d *TabDoc, i int) {
+	switch d.Kind {
+	case KindWord:
+		d.WordRT.SetSelection(i, i)
+		d.focusEditor = true
+	case KindExcel:
+		d.switchSheet(i)
+	case KindPPT:
+		d.selectSlide(i)
+	case KindPDF:
+		if d.PDFNative != nil {
+			a.pdfHost.goPage(i)
+		} else if i < len(d.pageOffsets) {
+			d.PDFScroll.Y = d.pageOffsets[i] - 12
+		}
+	default:
+		d.Editor.GoTo(editor.Pos{Line: i})
+		first, last := d.Editor.VisibleLines()
+		if d.Editor.FitContent && (i <= first || i >= last) {
+			d.pageScroll.Y = float32(d.Editor.LineTop(i))
+		}
+	}
+	a.outlinePopoverOpen = false
 }
 
 func (a *App) renderOutline(c *ui.Context, doc *TabDoc, pal theme.Palette, filter string) {
 	headings := doc.outlineHeadings()
 	activeLine := -1
 	if len(headings) > 0 {
-		caret := doc.Editor.CursorPos().Line
+		caret := doc.navigationPosition()
 		for _, h := range headings {
 			if h.Line > caret {
 				break
@@ -332,15 +459,7 @@ func (a *App) renderOutline(c *ui.Context, doc *TabDoc, pal theme.Palette, filte
 		styleSidebarRow(b, pal, active)
 		b.Children(func() { ui.Text(r.Context, h.Text).SingleLine().FontSize(13.5).TextColor(pal.Text) })
 		if b.Clicked() {
-			doc.Editor.GoTo(editor.Pos{Line: h.Line})
-			// Virtual list rows handle clicks during layout. Keep the outer
-			// viewport at the destination across the following rebuild, even
-			// when dismissing the popover removes the clicked row.
-			first, last := doc.Editor.VisibleLines()
-			if doc.Editor.FitContent && (h.Line <= first || h.Line >= last) {
-				doc.pageScroll.Y = float32(doc.Editor.LineTop(h.Line))
-			}
-			a.outlinePopoverOpen = false
+			a.navigate(doc, h.Line)
 		}
 	})
 }

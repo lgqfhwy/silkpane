@@ -18,6 +18,7 @@ func (d *TabDoc) selectSlide(i int) {
 }
 
 func (d *TabDoc) edit(fn func()) {
+	d.headings = nil
 	d.finishInline(true)
 	d.history.Push(d.Deck)
 
@@ -32,6 +33,7 @@ func (d *TabDoc) travel(redo bool) {
 		action = d.history.Redo
 	}
 	if action(d.Deck) {
+		d.headings = nil
 		i, id := d.SlideIdx, d.SelShapeID
 		d.selectSlide(i)
 		if d.Deck.Slides[d.SlideIdx].FindShape(id) != nil {
@@ -107,11 +109,24 @@ func (a *App) pptKeys(c *ui.Context, d *TabDoc) {
 }
 
 func stripButton(c *ui.Context, label string) ui.Element {
-	return ui.Button(c.Key(label), label).SingleLine().FontSize(12).Padding(3, 6).Shrink(0)
+	p := theme.Default()
+	b := chromeButton(c.Key(label), p, label).PaddingX(6).Radius(5)
+	b.Children(func() {
+		t := ui.Text(c, label).SingleLine().FontSize(12).TextColor(p.Text)
+		switch label {
+		case "B":
+			t.Bold()
+		case "I":
+			t.Italic()
+		case "U":
+			t.Underline()
+		}
+	})
+	return b
 }
 
 func strip(c *ui.Context, pal theme.Palette, background ui.Color, fn func()) {
-	ui.ScrollHorizontal(c).ScrollbarAxes(true, false).ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: 5, ThumbWidth: 3}).FillWidth().Height(34).Basis(34).Shrink(0).Padding(3, 8).Gap(4).AlignItems(ui.Center).Background(background).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border).Children(fn)
+	ui.Row(c).FillWidth().Wrap().Shrink(0).Padding(5, 10).Gap(4).AlignItems(ui.Center).Background(background).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border).Children(fn)
 }
 
 func picker(c *ui.Context, d *TabDoc, label string, items []string, choose func(int), colors [][3]uint8) {
@@ -145,7 +160,7 @@ func picker(c *ui.Context, d *TabDoc, label string, items []string, choose func(
 					open = false
 					choose(i)
 					if d.Kind == KindWord {
-						d.wordFocus = true
+						d.focusEditor = true
 					}
 				}
 			}
@@ -159,13 +174,16 @@ func picker(c *ui.Context, d *TabDoc, label string, items []string, choose func(
 var swatchNames = []string{"White", "Mist", "Slate", "Ink", "Blue", "Sage", "Rose"}
 var swatches = [][3]uint8{{255, 255, 255}, {241, 245, 249}, {71, 85, 105}, {25, 32, 44}, {59, 106, 204}, {107, 153, 130}, {207, 127, 139}}
 
+func (d *TabDoc) addSlide() {
+	d.edit(func() {
+		d.Deck.AddSlide(fmt.Sprintf("Slide %d", len(d.Deck.Slides)+1), "")
+		d.selectSlide(len(d.Deck.Slides) - 1)
+	})
+}
 func (a *App) pptToolbar(c *ui.Context, d *TabDoc, pal theme.Palette) {
 	strip(c, pal, pal.HeaderBg, func() {
-		if stripButton(c, "+ Slide").Clicked() {
-			d.edit(func() {
-				d.Deck.AddSlide(fmt.Sprintf("Slide %d", len(d.Deck.Slides)+1), "")
-				d.selectSlide(len(d.Deck.Slides) - 1)
-			})
+		if a.compact && stripButton(c, "New slide").Clicked() {
+			d.addSlide()
 		}
 		if stripButton(c, "+ Text").Clicked() {
 			d.edit(func() { d.SelShapeID = d.Deck.AddShape(d.SlideIdx, ppt.ShapeText).ID })
@@ -187,22 +205,7 @@ func (a *App) pptToolbar(c *ui.Context, d *TabDoc, pal theme.Palette) {
 		if stripButton(c, "↷").Label("Redo").Clicked() {
 			d.travel(true)
 		}
-		ui.Box(c).Grow(1)
-		if stripButton(c, "◀").Clicked() {
-			d.selectSlide(d.SlideIdx - 1)
-		}
-		ui.Textf(c, "%d / %d", d.SlideIdx+1, len(d.Deck.Slides)).SingleLine().FontSize(12)
-		if stripButton(c, "▶").Clicked() {
-			d.selectSlide(d.SlideIdx + 1)
-		}
-		if stripButton(c, "Slides").Role(ui.RoleToggleButton).Checked(d.ShowSlides).Clicked() {
-			d.ShowSlides = !d.ShowSlides
-		}
-		if stripButton(c, "▶ Present").Clicked() {
-			d.finishInline(true)
-			d.picker = ""
-			d.Presenting = true
-		}
+
 	})
 }
 
@@ -240,14 +243,14 @@ func (a *App) pickPPTImage(d *TabDoc) {
 				err = d.insertImage(paths[0], data)
 			}
 			if err != nil {
-				a.statusNote = err.Error()
+				a.fail(err.Error())
 			}
 		})
 	}()
 }
 
 func (a *App) pptInspector(c *ui.Context, d *TabDoc, sh *ppt.Shape, pal theme.Palette) {
-	strip(c, pal, pal.PaperBg, func() {
+	ui.Row(c).FillWidth().Wrap().Padding(6).Gap(4).AlignItems(ui.Center).Children(func() {
 		switch sh.Kind {
 		case ppt.ShapeTable:
 			t := sh.Table
@@ -274,10 +277,6 @@ func (a *App) pptInspector(c *ui.Context, d *TabDoc, sh *ppt.Shape, pal theme.Pa
 		case ppt.ShapeImage:
 			ui.Textf(c, "%.0f × %.0f pt", sh.W, sh.H).SingleLine().FontSize(12)
 		default:
-			val := sh.EditableText()
-			if ui.TextInput(c.Key("ppt-shape-text"), &val).Label("Shape text").Width(130).Changed() {
-				d.edit(func() { ppt.SetShapeText(sh, val) })
-			}
 			style := func(st ppt.TextStyle) { d.edit(func() { ppt.ApplyTextStyle(sh, st) }) }
 			if stripButton(c, "A−").Clicked() {
 				v := max(1, sh.FontSize-1)
@@ -347,20 +346,17 @@ func (a *App) pptInspector(c *ui.Context, d *TabDoc, sh *ppt.Shape, pal theme.Pa
 	})
 }
 
-func (a *App) pptSlideActions(c *ui.Context, d *TabDoc) {
-	ui.Row(c.Key("slide-actions")).FillWidth().Wrap().Padding(5).Gap(3).Children(func() {
-		i := d.SlideIdx
-		if stripButton(c, "Duplicate").Label("Duplicate slide").Clicked() {
-			d.edit(func() { d.selectSlide(d.Deck.DuplicateSlide(i)) })
+func (d *TabDoc) slideMenu(m *ui.Menu, i int) {
+	if m.Item("Duplicate slide").Chosen() {
+		d.edit(func() { d.selectSlide(d.Deck.DuplicateSlide(i)) })
+	}
+	for k, label := range []string{"Move slide up", "Move slide down"} {
+		to := i + 2*k - 1
+		if m.Item(label).Disabled(to < 0 || to >= len(d.Deck.Slides)).Chosen() {
+			d.edit(func() { d.Deck.MoveSlide(i, to); d.selectSlide(to) })
 		}
-		for k, label := range []string{"↑", "↓"} {
-			to := i + 2*k - 1
-			if stripButton(c, label).Label([]string{"Move slide up", "Move slide down"}[k]).Clicked() && to >= 0 && to < len(d.Deck.Slides) {
-				d.edit(func() { d.Deck.MoveSlide(i, to); d.selectSlide(to) })
-			}
-		}
-		if stripButton(c, "Delete").Label("Delete slide").Clicked() && len(d.Deck.Slides) > 1 {
-			d.edit(func() { d.Deck.DeleteSlide(i); d.selectSlide(i) })
-		}
-	})
+	}
+	if m.Item("Delete slide").Disabled(len(d.Deck.Slides) <= 1).Chosen() {
+		d.edit(func() { d.Deck.DeleteSlide(i); d.selectSlide(i) })
+	}
 }

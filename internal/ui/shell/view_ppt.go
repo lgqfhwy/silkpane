@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
-
 	"github.com/lgqfhwy/silkpane/internal/engine/ppt"
 	"github.com/lgqfhwy/silkpane/internal/theme"
 )
@@ -28,6 +28,16 @@ func (a *App) renderPPTView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 	if doc.SlideImages == nil {
 		doc.SlideImages = map[string]*ui.Bitmap{}
 	}
+	if !doc.Presenting && doc.inline == nil && !a.palette.Open && !c.FocusTakesText() && c.Shortcut(0, ui.KeyEscape) {
+		if doc.inspector {
+			doc.inspector = false
+		} else if doc.ShowSlides {
+			doc.ShowSlides = false
+		} else {
+			doc.SelShapeID = 0
+			doc.tools = false
+		}
+	}
 	if !a.filterFocused && !a.palette.Open && doc.picker == "" && !c.FocusTakesText() && doc.inline == nil {
 		a.pptKeys(c, doc)
 	}
@@ -45,7 +55,23 @@ func (a *App) renderPPTView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 			ui.Box(c.Key("ppt-present")).Width(stageW).Height(stageH).Draw(func(p *ui.Painter, r ui.Rect) {
 				drawSlideStage(p, r, slide, doc.SlideImages, scale, 0, nil, pal, true)
 			})
-			ui.Row(c).Padding(12, 0).Gap(16).AlignItems(ui.Center).Children(func() {
+			if doc.hintUntil.IsZero() {
+				doc.hintUntil = c.Now().Add(2400 * time.Millisecond)
+			}
+			bar := ui.Row(c).FillWidth().Justify(ui.Center).Height(42).Gap(16).AlignItems(ui.Center)
+			bar.Children(func() {
+				if !bar.Hovered() {
+					left := doc.hintUntil.Sub(c.Now())
+					if left <= 0 {
+						return
+					}
+					if left > 300*time.Millisecond {
+						c.After(left - 300*time.Millisecond)
+					} else {
+						bar.Opacity(float32(left) / float32(300*time.Millisecond))
+						c.Invalidate()
+					}
+				}
 				ui.Textf(c, "Slide %d / %d  ·  ← / → navigate  ·  Esc exit", doc.SlideIdx+1, len(deck.Slides)).
 					FontSize(12).TextColor(ui.RGB(160, 168, 180))
 				if ui.Button(c.Key("exit-present"), "Exit").Padding(3, 10).Clicked() {
@@ -56,35 +82,60 @@ func (a *App) renderPPTView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 		return
 	}
 
-	ui.Column(c).Grow(1).FillWidth().Background(pal.DeskBg).Children(func() {
-		a.pptToolbar(c, doc, pal)
-		if doc.ShowSlides {
-			a.renderSlideStrip(c, doc, pal)
+	doc.hintUntil = time.Time{}
+	ui.Column(c).Grow(1).FillWidth().Background(ui.RGB(232, 233, 235)).Children(func() {
+		if doc.tools {
+			a.pptToolbar(c, doc, pal)
 		}
-		slide = deck.Slides[doc.SlideIdx]
-		if sh := slide.FindShape(doc.SelShapeID); sh != nil {
-			a.pptInspector(c, doc, sh, pal)
-		}
-		// Main Stage Canvas with drag-and-snap Smart Alignment Guides
-		ui.Column(c).Grow(1).FillWidth().Center().Padding(20).Children(func() {
-			winW, winH := c.Size()
-			availW := winW - 60
-			if a.showSidebar {
-				availW -= a.sidebarWidth
+		body := ui.Row(c).Grow(1).Height(0).FillWidth()
+		body.Children(func() {
+			narrow := a.paneWidth < 940 || a.showSidebar
+			if !narrow && !doc.hideSlides {
+				a.renderSlideStrip(c, doc, pal, false)
 			}
-			availH := winH - 170
-			if doc.ShowSlides {
-				availH -= slideStripHeight
+			stage := ui.Column(c.Key("viewport")).Grow(1).Width(0).FillHeight().Center().Clip()
+			stage.Children(func() {
+				r := stage.Bounds()
+				if r.W == 0 || r.H == 0 {
+					c.Invalidate()
+					return
+				}
+				margin := min(float32(26), r.W*.04, r.H*.055)
+				scale := max(.02, min((r.W-2*margin)/stageBaseW, (r.H-2*margin-32)/stageBaseH))
+				slide = deck.Slides[doc.SlideIdx]
+				a.pptCanvas(c, doc, slide, pal, scale, stageBaseW*scale, stageBaseH*scale)
+				ui.Row(c.Key("slide-nav")).Height(32).Gap(6).AlignItems(ui.Center).Children(func() {
+					if quiet(c, pal, "Previous slide", "‹", false).Clicked() {
+						doc.selectSlide(doc.SlideIdx - 1)
+					}
+					ui.Textf(c, "%d / %d", doc.SlideIdx+1, len(deck.Slides)).FontSize(12).TextColor(pal.TextMuted)
+					if quiet(c, pal, "Next slide", "›", false).Clicked() {
+						doc.selectSlide(doc.SlideIdx + 1)
+					}
+					if sh := deck.Slides[doc.SlideIdx].FindShape(doc.SelShapeID); sh != nil {
+						if quiet(c, pal, "Object properties", "Format", doc.inspector).Clicked() {
+							doc.inspector = !doc.inspector
+						}
+					}
+				})
+				if sh := deck.Slides[doc.SlideIdx].FindShape(doc.SelShapeID); sh != nil && doc.inline == nil && doc.gesture == nil {
+					if doc.inspector {
+						panel := ui.Column(c.Key("properties")).Absolute().Right(10).Top(10).Width(min(238, r.W-20)).Radius(9).Shadow(0, 3, 16, 0, ui.RGBA(0, 0, 0, .09)).Background(pal.PaperBg).Border(1, pal.Border)
+						panel.Children(func() {
+							ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(5, 8).Children(func() {
+								ui.Text(c, "Format").FontSize(12).Bold().Grow(1)
+								if quiet(c, pal, "Close properties", "×", false).Clicked() {
+									doc.inspector = false
+								}
+							})
+							a.pptInspector(c, doc, sh, pal)
+						})
+					}
+				}
+			})
+			if doc.ShowSlides && narrow {
+				a.renderSlideStrip(c, doc, pal, true)
 			}
-			scale := min(availW/stageBaseW, availH/stageBaseH)
-			scale = max(0.05, scale)
-			if scale > 1.35 {
-				scale = 1.35
-			}
-			stageW := stageBaseW * scale
-			stageH := stageBaseH * scale
-
-			a.pptCanvas(c, doc, slide, pal, scale, stageW, stageH)
 		})
 	})
 }
@@ -144,10 +195,7 @@ func drawBitmapWithCrop(p *ui.Painter, bmp *ui.Bitmap, dst ui.Rect, srcCrop [4]f
 }
 
 func drawSlideStage(p *ui.Painter, r ui.Rect, slide *ppt.Slide, imgCache map[string]*ui.Bitmap, scale float32, selID int, guides []ppt.Guide, pal theme.Palette, borderless bool) {
-	corner := float32(4)
-	if borderless {
-		corner = 0
-	}
+	const corner float32 = 0
 	bg := ui.RGB(slide.BgRGB[0], slide.BgRGB[1], slide.BgRGB[2])
 	p.Clip(r, corner, func() {
 		p.Fill(r, bg, corner)
@@ -772,34 +820,45 @@ func drawRichTextBox(p *ui.Painter, box ui.Rect, paragraphs []ppt.TextParagraph,
 	}
 }
 
-const slideStripHeight = 112
-
-func (a *App) renderSlideStrip(c *ui.Context, doc *TabDoc, pal theme.Palette) {
+func (a *App) renderSlideStrip(c *ui.Context, doc *TabDoc, pal theme.Palette, overlay bool) {
 	w, h := doc.Deck.StageSize()
-	ui.Column(c.Key("slide-strip")).FillWidth().Height(slideStripHeight).Shrink(0).
-		Background(pal.SidebarBg).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border).Children(func() {
-		ui.ScrollHorizontal(c).Grow(1).FillWidth().Padding(4, 8).Gap(8).AlignItems(ui.Center).Children(func() {
+	panel := ui.Column(c.Key("slide-strip")).Width(178).FillHeight().Shrink(0).Background(pal.SidebarBg).BorderWidth(0, 1, 0, 0).BorderColor(pal.Border)
+	if overlay {
+		panel.Absolute().Top(0).Left(0).Bottom(0).Shadow(3, 0, 14, 0, ui.RGBA(0, 0, 0, .08))
+	}
+	if a.showSidebar && a.outlineOpen && !overlay {
+		panel.FillWidth().Grow(1).Height(0)
+	}
+	panel.Children(func() {
+		ui.Scroll(c.Key("slides")).Grow(1).Height(0).FillWidth().Padding(13, 12).Gap(14).Children(func() {
+			scale := min(148/w, 116/h)
+			if a.showSidebar && a.outlineOpen && !overlay {
+				scale = min((a.sidebarWidth-40)/w, 170/h)
+			}
 			for i, sl := range doc.Deck.Slides {
 				active := i == doc.SlideIdx
-				label := fmt.Sprintf("Slide %d", i+1)
-				thumb := ui.ButtonBase(c.Key(i)).Column().Role(ui.RoleToggleButton).Label(label).Checked(active).
-					Width(96).Shrink(0).AlignItems(ui.Center).Gap(2).Cursor(ui.CursorPointer)
-				thumb.Children(func() {
-					scale := min(96/w, 52/h)
+				b := ui.ButtonBase(c.Key(i)).Label(fmt.Sprintf("Slide %d", i+1)).Role(ui.RoleToggleButton).Checked(active).Column().AlignItems(ui.Center).Gap(5).FillWidth().Shrink(0)
+				b.ContextMenu(func(m *ui.Menu) { doc.slideMenu(m, i) })
+				b.Children(func() {
 					ui.Box(c).Size(w*scale, h*scale).Draw(func(p *ui.Painter, r ui.Rect) {
 						drawSlideStage(p, r, sl, doc.SlideImages, scale, 0, nil, pal, true)
 						if active {
-							p.Stroke(r, pal.Accent, 0, 2)
+							p.Stroke(r, ui.RGB(193, 77, 44), 0, 2)
+						} else {
+							p.Stroke(r, pal.Border, 0, 1)
 						}
 					})
 					ui.Textf(c, "%d", i+1).FontSize(11).TextColor(pal.TextMuted)
 				})
-				if thumb.Clicked() {
+				if b.Clicked() {
 					doc.selectSlide(i)
+					if overlay {
+						doc.ShowSlides = false
+					}
 				}
 			}
 		})
-		a.pptSlideActions(c, doc)
+
 	})
 }
 

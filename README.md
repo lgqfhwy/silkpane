@@ -1,6 +1,6 @@
 # Silkpane —— 基于 `egoist/mygo` 的极速、极简、极优雅跨平台办公套件方案
 
-> **愿景**：用纯 Go 与原生 GPU 渲染，打造世界上**启动最快、包体最小、内存最省、界面如 Typora 般极致简洁优雅**的跨平台桌面办公与文档套件，一站式原生支持 **Word (`.docx`)、Excel (`.xlsx`/`.csv`)、PowerPoint (`.pptx`)、Markdown (`.md`)、PDF 查看 (`.pdf`)、TXT (`.txt`/`.log`)、JSON (`.json`/`.jsonl`)、HTML (`.html`) 与 Code 代码文件查看 (`.go`/`.ts`/`.py`/`.rs` 等)**。
+> **愿景**：用纯 Go 与原生 GPU 渲染，打造世界上**启动最快、包体最小、内存最省、界面如 Typora 般极致简洁优雅**的跨平台桌面办公与文档套件，一站式原生支持 **Word (`.docx`)、Excel (`.xlsx`/`.csv`)、PowerPoint (`.pptx`)、Markdown (`.md`)、PDF 查看 (`.pdf`)、图片查看、TXT (`.txt`/`.log`)、JSON (`.json`/`.jsonl`)、HTML (`.html`) 与 Code 代码文件编辑 (`.go`/`.ts`/`.py`/`.rs` 等)**。
 
 ---
 
@@ -25,10 +25,11 @@ flowchart TB
     subgraph UI["MyGo Native GPU UI 层 (CGO_ENABLED=0 · Typora 级极简美学)"]
         Shell["默认零工具栏无边框壳层<br/>TitleBarHidden · 隐藏式大纲侧栏 · Focus/打字机模式 · Cmd+K 命令面板 · 毛玻璃按需气泡"]
         MDView["Markdown 模块<br/>即时渲染 / 源码 / 分屏"]
-        TextView["TXT / JSON / HTML 模块<br/>GB 级日志 · JSON 折叠树 · HTML 原生预览"]
+        TextView["TXT / JSON / HTML 模块<br/>GB 级日志 · JSON 折叠树 · HTML 源码编辑"]
         DocView["Word 模块 (.docx)<br/>流式专注 / 精确分页"]
         SheetView["Excel 模块 (.xlsx/.csv)<br/>120fps GPU 虚拟网格画布"]
         SlideView["PPT 模块 (.pptx)<br/>矢量无限画布 / 双屏演讲"]
+        ImageView["图片查看器<br/>MyGo 位图与 SVG · 缩放和平移 · Markdown 本地插图"]
         PDFView["PDF 阅读模块 (.pdf)<br/>0MB 增量系统原生渲染 / 120fps 切片缩放"]
     end
 
@@ -84,6 +85,10 @@ flowchart TB
 
 ---
 
+## 提交与合并
+
+所有改动都在独立分支上提交，并通过 GitHub Pull Request 合并到 `main`。禁止直接推送到 `main`。
+
 ## 快速编译与运行（已全部开发完成）
 
 ```bash
@@ -101,6 +106,14 @@ make bench
 # 4. 一键跨平台交叉编译 macOS / Linux / Windows
 make cross
 ```
+
+### 查看图片
+
+- 用打开文件、拖放、文件侧栏或 `./silkpane photo.jpg` 查看 PNG、JPEG、静态 WebP、BMP、GIF 首帧和基础 SVG。左右方向键按侧栏顺序浏览同目录图片。
+- 双击切换适应窗口和实际像素。滚轮或触控板捏合缩放，放大后可拖动。右键可开启透明网格。快捷键为 `⌘/Ctrl + 0`（实际像素）和 `⌘/Ctrl + 9`（适应窗口）。
+- 点击 SVG 文件名，在菜单中选择 `Edit SVG Source` 编辑源码，选择 `Preview SVG` 查看未保存的修改。
+- Markdown 实时预览支持独占一行的本地插图，如 `![示例](images/photo.jpg)`。光标移入该行可编辑源文本，点击图片可打开独立标签。分栏预览也支持本地图片。图片路径相对于 Markdown 文件，限工作区内，网络图片只显示替代文字。
+- 使用 MyGo 内置解码器。位图上限为 32 MiB、2500 万像素、单边 8192 像素。SVG 预览上限为 1 MiB。Markdown 缩略图缓存预算为 64 MiB，超出后显示替代文字。
 
 ### 实测工程指标（Apple M1 Pro, Go 1.27.5, `CGO_ENABLED=0`）
 
