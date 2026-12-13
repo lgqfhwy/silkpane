@@ -1,8 +1,15 @@
 # Silkpane —— 基于 `egoist/mygo` 的极速、极简、极优雅跨平台办公套件方案
 
-> Silkpane 是基于 Go 和原生 GPU 渲染的桌面办公套件，支持 **Word、Excel、PowerPoint、Markdown、PDF、图片和 Code** 七类文件。
+> Silkpane 是基于 Go 和原生 GPU 渲染的桌面办公套件，支持 **Word、Excel、PowerPoint、Markdown、PDF、图片、视频和 Code** 八类文件。
 
-新建菜单提供 Markdown、Word、Excel、PowerPoint 和 Code 五个入口。PDF 和图片可直接打开查看。
+新建菜单提供 Markdown、Word、Excel、PowerPoint 和 Code 五个入口。PDF、图片和视频可直接打开查看。
+
+### 视频播放
+
+- 拖入本地视频或从文件菜单、侧栏打开。空格暂停或继续，左右方向键跳转 5 秒，双击画面或按 `F` 切换全屏，`Esc` 退出全屏。移动鼠标可调节进度、音量和 0.5–2 倍速。切换标签页时自动暂停。
+- Markdown 中将 `![预览](media/demo.mp4)` 单独写成一段，实时或分栏预览下点击播放。仅解析工作区内的相对路径，未打开工作区时以文档目录为界。
+- PPTX 编辑和放映时，点击视频封面中央的播放按钮，在独立标签页预览。点击 `Back` 或按 `Esc` 返回幻灯片。仅播放内嵌视频，单个视频解压后上限 64 MiB。
+- 推荐使用 H.264 + AAC 的 MP4。实际格式支持取决于系统的 AVFoundation、Media Foundation 或 GStreamer 1.x 及解码插件。本地文件无法播放时可选择 `Open in default player`。扩展名 `.ts` 和 `.mts` 保留给 TypeScript。
 
 ### PPT 文字编辑
 
@@ -46,6 +53,7 @@ flowchart TB
         SheetView["Excel 模块 (.xlsx/.csv)<br/>120fps GPU 虚拟网格画布"]
         SlideView["PPT 模块 (.pptx)<br/>矢量无限画布 / 双屏演讲"]
         ImageView["图片查看器<br/>MyGo 位图与 SVG · 缩放和平移 · Markdown 本地插图"]
+        VideoView["视频播放器<br/>本地文件 · Markdown 行内播放 · PPTX 内嵌视频"]
         PDFView["PDF 阅读模块 (.pdf)<br/>0MB 增量系统原生渲染 / 120fps 切片缩放"]
     end
 

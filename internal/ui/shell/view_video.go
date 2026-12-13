@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo/ui/video"
 )
 
-// .ts belongs to the code editor. Codec support is decided by the OS.
-var videoExtensions = []string{"mp4", "m4v", "mov", "webm", "mkv", "avi", "3gp", "3g2", "mpg", "mpeg", "m2ts", "mts", "wmv", "ogv", "flv"}
+// .ts and .mts belong to the code editor. Codec support is decided by the OS.
+var videoExtensions = []string{"mp4", "m4v", "mov", "webm", "mkv", "avi", "3gp", "3g2", "mpg", "mpeg", "m2ts", "wmv", "ogv", "flv"}
 
 func isVideoPath(path string) bool {
 	return slices.Contains(videoExtensions, pictureExt(path))
@@ -183,9 +183,18 @@ func (a *App) externalVideo(d *TabDoc) {
 	}
 }
 
+func videoTimeline(c *ui.Context, p *ui.VideoPlayer) {
+	seconds, duration := p.Position().Seconds(), p.Duration().Seconds()
+	slider := ui.Slider(c.Key("seek"), &seconds, 0, max(.001, duration)).
+		KeepFocus().Label("Position").Grow(1).Width(0).Disabled(duration <= 0)
+	if slider.Changed() && duration > 0 {
+		p.Seek(time.Duration(seconds * float64(time.Second)))
+	}
+}
+
 func (a *App) videoControls(c *ui.Context, d *TabDoc, p *ui.VideoPlayer) {
 	width := min(710, max(0, a.paneWidth-36))
-	ui.Row(c.Key("playback")).Absolute().Bottom(18).Width(width).Height(48).
+	ui.Row(c.Key("playback")).Absolute().Left((a.paneWidth-width)/2).Bottom(18).Width(width).Height(48).
 		PaddingX(10).AlignItems(ui.Center).Gap(6).Radius(14).Background(ui.RGBA(250, 251, 252, .96)).
 		Shadow(0, 3, 14, 0, ui.RGBA(0, 0, 0, .22)).Children(func() {
 		action := "Play"
@@ -199,14 +208,10 @@ func (a *App) videoControls(c *ui.Context, d *TabDoc, p *ui.VideoPlayer) {
 		if videoButton(c, action, "").Clicked() {
 			togglePlayback(p)
 		}
-		pos, dur := p.Position(), p.Duration()
 		ink := ui.RGB(48, 52, 58)
-		ui.Text(c, videoClock(pos)).SingleLine().FontSize(12).TextColor(ink).FontFeatures("tnum")
-		seconds := pos.Seconds()
-		if ui.Slider(c.Key("seek"), &seconds, 0, max(.001, dur.Seconds())).Label("Position").Grow(1).Width(0).Disabled(dur <= 0).Changed() && dur > 0 {
-			p.Seek(time.Duration(seconds * float64(time.Second)))
-		}
-		ui.Text(c, videoClock(dur)).SingleLine().FontSize(12).TextColor(ink).FontFeatures("tnum")
+		ui.Text(c, videoClock(p.Position())).SingleLine().FontSize(12).TextColor(ink).FontFeatures("tnum")
+		videoTimeline(c, p)
+		ui.Text(c, videoClock(p.Duration())).SingleLine().FontSize(12).TextColor(ink).FontFeatures("tnum")
 		action = "Mute"
 		if p.Muted() {
 			action = "Unmute"
@@ -222,7 +227,7 @@ func (a *App) videoControls(c *ui.Context, d *TabDoc, p *ui.VideoPlayer) {
 			if p.Muted() {
 				volume = 0
 			}
-			if ui.Slider(c.Key("volume"), &volume, 0, 1).Width(72).Label("Volume").Changed() {
+			if ui.Slider(c.Key("volume"), &volume, 0, 1).KeepFocus().Width(72).Label("Volume").Changed() {
 				p.SetVolume(volume).SetMuted(volume == 0)
 			}
 		}
@@ -268,13 +273,15 @@ func videoButton(c *ui.Context, label, text string) ui.Element {
 		case "Mute", "Unmute":
 			path.MoveTo(x-8, y-3).LineTo(x-5, y-3).LineTo(x, y-7).LineTo(x, y+7).LineTo(x-5, y+3).LineTo(x-8, y+3)
 			p.FillPath(path.Close(), ink)
+			var sound ui.Path
 			if label == "Mute" {
-				p.Line(x+3, y-3, x+5, y, 1.6, ink)
-				p.Line(x+5, y, x+3, y+3, 1.6, ink)
+				sound.MoveTo(x+3, y-3).QuadTo(x+6, y, x+3, y+3)
+				sound.MoveTo(x+6, y-5).QuadTo(x+11, y, x+6, y+5)
 			} else {
-				p.Line(x+3, y-2.5, x+8, y+2.5, 1.6, ink)
-				p.Line(x+3, y+2.5, x+8, y-2.5, 1.6, ink)
+				sound.MoveTo(x+3, y-2.5).LineTo(x+8, y+2.5)
+				sound.MoveTo(x+3, y+2.5).LineTo(x+8, y-2.5)
 			}
+			p.StrokePath(&sound, 1.6, ink)
 		default:
 			outer, inner := float32(7), float32(2)
 			if label == "Exit full screen" {

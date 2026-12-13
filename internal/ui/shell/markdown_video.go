@@ -3,7 +3,6 @@ package shell
 import (
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/video"
@@ -13,6 +12,7 @@ import (
 type markdownVideo struct {
 	index   int
 	rel     string
+	path    string
 	visible bool
 	player  *ui.VideoPlayer
 	err     error
@@ -74,11 +74,10 @@ func (m *markdownImages) videoBlock(c *ui.Context, index int, rel string, open f
 			m.stopVideo()
 			v = &markdownVideo{index: index, rel: rel, visible: true}
 			m.preview = v
-			path, err := m.resolveVideo(rel)
-			if err == nil {
-				v.player, err = video.Open(path)
+			v.path, v.err = m.resolveVideo(rel)
+			if v.err == nil {
+				v.player, v.err = video.Open(v.path)
 			}
-			v.err = err
 			c.Invalidate()
 		}
 		return
@@ -105,16 +104,11 @@ func (m *markdownImages) videoBlock(c *ui.Context, index int, rel string, open f
 				if videoButton(c, action, "").Clicked() {
 					togglePlayback(p)
 				}
-				pos, dur := p.Position().Seconds(), p.Duration().Seconds()
-				if ui.Slider(c.Key("inline-position"), &pos, 0, max(.001, dur)).Grow(1).Width(0).Label("Position").Disabled(dur <= 0).Changed() && dur > 0 {
-					p.Seek(time.Duration(pos * float64(time.Second)))
-				}
+				videoTimeline(c, p)
 			}
-			if ui.Button(c, "Open in tab").KeepFocus().Clicked() {
-				if path, err := m.resolveVideo(rel); err == nil {
-					m.stopVideo()
-					open(path)
-				}
+			if v.path != "" && ui.Button(c, "Open in tab").KeepFocus().Clicked() {
+				m.stopVideo()
+				open(v.path)
 			}
 			if ui.Button(c, "Close").KeepFocus().Clicked() {
 				m.stopVideo()
