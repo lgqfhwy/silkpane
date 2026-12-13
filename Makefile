@@ -12,7 +12,8 @@ COMPILE_darwin_arm64 = $(COMPACT) -gcflags=runtime=
 # algorithms. The offline desktop client does not use net/http's HTTP/2 stack.
 # Avoid a second, stack-allocation path for variable-length slices on these targets.
 SMALL_X86 = -gcflags='all=-l -d=maxshapelen=16,variablemakethreshold=0'
-TAGS_darwin_amd64 = ,purego,nethttpomithttp2
+TAGS_darwin_arm64 = ,silkpane_native_pdf
+TAGS_darwin_amd64 = ,purego,nethttpomithttp2,silkpane_native_pdf
 TAGS_windows_amd64 = ,purego,nethttpomithttp2
 COMPILE_darwin_amd64 = $(SMALL_X86)
 COMPILE_windows_amd64 = $(SMALL_X86)

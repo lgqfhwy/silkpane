@@ -1,7 +1,7 @@
 // Package pdfview implements a zero-CGO, 0-MB binary overhead PDF viewing engine
 // backed by host OS native PDF engines (macOS CoreGraphics/PDFKit via purego,
 // Windows WinRT Windows.Data.Pdf, Linux libpoppler-glib via purego) with an
-// async LRU GPU bitmap cache and eye-friendly dark-mode luminance inversion.
+// async LRU GPU bitmap cache.
 package pdfview
 
 import (
@@ -31,7 +31,6 @@ type Backend interface {
 type cacheKey struct {
 	page     int
 	scaleInt int // rounded scale*100
-	dark     bool
 }
 
 type cacheEntry struct {
@@ -111,7 +110,7 @@ func (d *Document) RenderSync(pageIdx int, scale float64) (*image.RGBA, error) {
 
 // GetPageBitmap returns a cached GPU *ui.Bitmap immediately if ready; otherwise schedules
 // background rasterization without blocking the 120fps UI thread.
-func (d *Document) GetPageBitmap(pageIdx int, scale float64, darkMode bool) *ui.Bitmap {
+func (d *Document) GetPageBitmap(pageIdx int, scale float64) *ui.Bitmap {
 	if d == nil || d.backend == nil || pageIdx < 0 || pageIdx >= d.PageCount() {
 		return nil
 	}
@@ -121,7 +120,7 @@ func (d *Document) GetPageBitmap(pageIdx int, scale float64, darkMode bool) *ui.
 	if scale > 4.0 {
 		scale = 4.0
 	}
-	key := cacheKey{page: pageIdx, scaleInt: int(scale*100 + 0.5), dark: darkMode}
+	key := cacheKey{page: pageIdx, scaleInt: int(scale*100 + 0.5)}
 
 	d.mu.Lock()
 	if ent, ok := d.cache[key]; ok {
@@ -134,7 +133,7 @@ func (d *Document) GetPageBitmap(pageIdx int, scale float64, darkMode bool) *ui.
 	// Return any stale-scale bitmap of the same page for smooth zoom transition while re-rendering.
 	var fallback *ui.Bitmap
 	for k, ent := range d.cache {
-		if k.page == pageIdx && k.dark == darkMode {
+		if k.page == pageIdx {
 			fallback = ent.bitmap
 			break
 		}
@@ -149,9 +148,6 @@ func (d *Document) GetPageBitmap(pageIdx int, scale float64, darkMode bool) *ui.
 
 func (d *Document) renderAsync(key cacheKey, scale float64) {
 	img, err := d.backend.RenderPage(key.page, scale)
-	if err == nil && img != nil && key.dark {
-		applySoftDarkInvert(img)
-	}
 	d.mu.Lock()
 	delete(d.inflight, key)
 	if err == nil && img != nil {
@@ -196,18 +192,4 @@ func (d *Document) Close() error {
 	}
 	d.ClearCache()
 	return d.backend.Close()
-}
-
-// applySoftDarkInvert inverts a PDF page in place for low-light reading.
-func applySoftDarkInvert(img *image.RGBA) {
-	pix := img.Pix
-	for i := 0; i+3 < len(pix); i += 4 {
-		// Remap [0..255] -> [232..30] for low-glare dark reading.
-		r := 255 - int(pix[i])
-		g := 255 - int(pix[i+1])
-		b := 255 - int(pix[i+2])
-		pix[i] = uint8(30 + (r*202)/255)
-		pix[i+1] = uint8(32 + (g*200)/255)
-		pix[i+2] = uint8(36 + (b*196)/255)
-	}
 }

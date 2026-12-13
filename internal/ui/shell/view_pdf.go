@@ -8,21 +8,36 @@ import (
 	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
-// renderPDFView renders multi-page PDFs at 120fps using the 0-MB OS-native backend
-// (macOS CoreGraphics / WinRT / Linux Poppler) + async LRU GPU bitmap caching.
+// renderPDFView renders PDFs using the macOS native PDFView host (zoom, pinch,
+// async search, native text selection & copy) on desktop macOS, and falls back
+// to the portable OS-native bitmap canvas in headless tests and other OSes.
 func (a *App) renderPDFView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
-	pd := doc.PDFDoc
-	if pd == nil {
+	useNative := doc.PDFNative != nil && a.Win != nil
+	if !useNative && !fallbackPDFHasDoc(doc) {
 		return
 	}
 
-	if pd.IsLocked() {
+	isLocked := false
+	if useNative {
+		isLocked = doc.PDFNative.locked
+	} else {
+		isLocked = fallbackPDFLocked(doc)
+	}
+
+	if isLocked {
+		a.pdfHost.detach()
 		ui.Column(c).Grow(1).FillWidth().Center().Gap(12).Background(pal.DeskBg).Children(func() {
 			ui.Text(c, "This PDF is password protected").FontSize(16).Bold().TextColor(pal.Text)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				inp := ui.TextInput(c.Key("pdf-pass"), &doc.PDFPass).Placeholder("Enter password").Width(240).AutoFocus()
+				inp := ui.TextInput(c.Key("pdf-pass"), &doc.PDFPass).Password().Placeholder("Enter password").Width(240).AutoFocus()
 				if inp.Submitted() || ui.PrimaryButton(c, "Unlock").Clicked() {
-					if !pd.Unlock(doc.PDFPass) {
+					var ok bool
+					if useNative {
+						ok = doc.PDFNative.Unlock(doc.PDFPass)
+					} else {
+						ok = fallbackPDFUnlock(doc, doc.PDFPass)
+					}
+					if !ok {
 						c.Toast("Incorrect PDF password")
 					}
 					doc.PDFPass = ""
@@ -32,107 +47,130 @@ func (a *App) renderPDFView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 		return
 	}
 
-	if doc.PDFZoom < 0.5 {
-		doc.PDFZoom = 1.25
+	nativeReady := false
+	if useNative {
+		nativeReady = a.pdfHost.attach(doc.ID, doc.PDFNative, a.refreshWindow)
 	}
-	nPages := pd.PageCount()
-	const pageGap float32 = 20
 
-	// Compute vertical page stack offsets cleanly (O(N) tiny arithmetic).
-	pageY := make([]float32, nPages)
-	pageW := make([]float32, nPages)
-	pageH := make([]float32, nPages)
-	curY := float32(28)
-	maxPageW := float32(0)
-	for i := 0; i < nPages; i++ {
-		sz := pd.PageSize(i)
-		w := float32(sz.Width * doc.PDFZoom)
-		h := float32(sz.Height * doc.PDFZoom)
-		pageY[i] = curY
-		pageW[i] = w
-		pageH[i] = h
-		if w > maxPageW {
-			maxPageW = w
+	var nPages, curPage int
+	var scale float64
+	var autoScales bool
+	if nativeReady {
+		if doc.PDFFindQuery != doc.PDFNative.searchApplied {
+			a.pdfHost.startSearch(doc.PDFNative, doc.PDFFindQuery)
 		}
-		curY += h + pageGap
-	}
-	totalH := curY + 28
-
-	// Zoom keyboard shortcuts
-	if !a.palette.Open {
-		if c.Shortcut(ui.Cmd, ui.KeyEqual) {
-			doc.PDFZoom = min(3.0, doc.PDFZoom+0.2)
+		nPages = doc.PDFNative.pageCount
+		curPage = doc.PDFNative.savedPage
+		scale = max(0.01, doc.PDFNative.savedScale)
+		autoScales = doc.PDFNative.savedAutoScales
+	} else {
+		if !fallbackPDFHasDoc(doc) {
+			return
 		}
-		if c.Shortcut(ui.Cmd, ui.KeyMinus) {
-			doc.PDFZoom = max(0.5, doc.PDFZoom-0.2)
+		if doc.PDFZoom < 0.25 {
+			doc.PDFZoom = 1.0
 		}
-		if c.Shortcut(ui.Cmd, ui.Key0) {
-			doc.PDFZoom = 1.25
-		}
+		nPages = fallbackPDFPageCount(doc)
+		curPage = doc.PDFCurPage
+		scale = doc.PDFZoom
 	}
 
 	ui.Column(c).Grow(1).FillWidth().Background(pal.DeskBg).Children(func() {
-		// Minimal floating PDF control bar
-		ui.Row(c).FillWidth().Padding(5, 16).Gap(8).AlignItems(ui.Center).
+		findFocused := false
+		// Minimal PDF control bar: page indicator, zoom controls, search.
+		ui.Row(c).FillWidth().Padding(5, 14).Gap(6).AlignItems(ui.Center).
 			Background(pal.HeaderBg).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border).Children(func() {
-			ui.Textf(c, "Page %d / %d", min(nPages, doc.PDFCurPage+1), nPages).FontSize(12.5).Bold().TextColor(pal.Text)
+			pageNum := 0
+			if nPages > 0 {
+				pageNum = min(nPages, curPage+1)
+			}
+			ui.Textf(c, "Page %d / %d", pageNum, nPages).FontSize(12.5).Bold().TextColor(pal.Text)
 			ui.Box(c).Width(1).Height(16).Background(pal.Border).Margin(0, 4)
+
 			if ui.Button(c.Key("pdf-zm"), "−").Padding(2, 8).Clicked() {
-				doc.PDFZoom = max(0.5, doc.PDFZoom-0.2)
+				a.PDFZoomOut()
 			}
-			ui.Textf(c, "%.0f%%", doc.PDFZoom*100).FontSize(12).TextColor(pal.TextMuted)
+			ui.Textf(c, "%.0f%%", scale*100).FontSize(12).TextColor(pal.TextMuted)
 			if ui.Button(c.Key("pdf-zp"), "+").Padding(2, 8).Clicked() {
-				doc.PDFZoom = min(3.0, doc.PDFZoom+0.2)
+				a.PDFZoomIn()
 			}
-			if ui.Button(c.Key("pdf-fit"), "Reset").Padding(2, 8).Clicked() {
-				doc.PDFZoom = 1.25
+			fitBtn := ui.Button(c.Key("pdf-fit"), "Fit Width").Padding(2, 8)
+			if autoScales {
+				fitBtn.Background(pal.AccentSoft)
 			}
-			ui.Box(c).Width(1).Height(16).Background(pal.Border).Margin(0, 4)
-			darkBtn := ui.Button(c.Key("pdf-dark"), "Dark Read").Padding(2, 10)
-			if doc.PDFDarkRead {
-				darkBtn.Background(pal.AccentSoft)
+			if fitBtn.Clicked() {
+				a.PDFFitWidth()
 			}
-			if darkBtn.Clicked() {
-				doc.PDFDarkRead = !doc.PDFDarkRead
-			}
+
 			ui.Box(c).Grow(1)
-			ui.Text(c, pd.BackendName()).FontSize(11.5).TextColor(pal.TextMuted)
-		})
 
-		// Virtualized 120fps GPU PDF Canvas
-		ui.Scroll(c.Key("pdf-scroll")).TrackScroll(&doc.PDFScroll).Grow(1).FillWidth().Children(func() {
-			ui.Box(c.Key("pdf-canvas")).FillWidth().MinWidth(maxPageW + 48).Height(totalH).Draw(func(p *ui.Painter, r ui.Rect) {
-				vis := p.Visible()
-				renderScale := doc.PDFZoom * float64(max(1, p.Scale()))
-				for i := 0; i < nPages; i++ {
-					py := r.Y + pageY[i]
-					ph := pageH[i]
-					pw := pageW[i]
-					// Skip offscreen pages completely (1,000-page PDF stays 120fps!)
-					if py+ph < vis.Y-200 || py > vis.Y+vis.H+200 {
-						continue
-					}
-					if py <= vis.Y+vis.H/3 && py+ph >= vis.Y {
-						doc.PDFCurPage = i
-					}
-					px := r.X + max(24, (r.W-pw)/2)
-					pr := ui.Rect{X: px, Y: py, W: pw, H: ph}
-					p.Shadow(pr, 3, 0, 4, 16, 0, ui.RGBA(0, 0, 0, 0.12))
-
-					bm := pd.GetPageBitmap(i, renderScale, doc.PDFDarkRead)
-					if bm != nil {
-						p.Image(bm, pr, ui.FillBox)
-					} else {
-						bg := ui.RGB(255, 255, 255)
-						if doc.PDFDarkRead {
-							bg = ui.RGB(30, 32, 36)
-						}
-						p.Fill(pr, bg, 3)
-						p.Text(px+24, py+24, fmt.Sprintf("Rendering page %d…", i+1), 13, pal.TextMuted)
-					}
-					p.Stroke(pr, pal.Border, 3, 1)
+			if nativeReady {
+				inp := ui.TextInput(c.Key("pdf-find"), &doc.PDFFindQuery).
+					Label("Find in PDF").Search().Placeholder("Search… (⌘F)").Width(200)
+				if doc.PDFFindFocus {
+					inp.Focus()
+					doc.PDFFindFocus = false
 				}
-			})
+				findFocused = inp.Focused()
+				if findFocused && c.Shortcut(0, ui.KeyEscape) {
+					doc.PDFFindQuery = ""
+					a.pdfHost.clearSearch(doc.PDFNative)
+					a.pdfHost.focusPDF(a.Win)
+				}
+				if inp.Submitted() {
+					a.pdfHost.stepMatch(doc.PDFNative, 1)
+				}
+
+				if doc.PDFFindQuery != "" {
+					cnt := doc.PDFNative.matchCount()
+					status := "0 / 0"
+					if cnt > 0 {
+						status = fmt.Sprintf("%d / %d", doc.PDFNative.matchIdx+1, cnt)
+					} else if doc.PDFNative.searching {
+						status = "…"
+					}
+					ui.Text(c, status).FontSize(11.5).TextColor(pal.TextMuted)
+					if ui.Button(c.Key("pdf-fprev"), "↑").Padding(2, 6).Disabled(cnt == 0).Clicked() {
+						a.pdfHost.stepMatch(doc.PDFNative, -1)
+					}
+					if ui.Button(c.Key("pdf-fnext"), "↓").Padding(2, 6).Disabled(cnt == 0).Clicked() {
+						a.pdfHost.stepMatch(doc.PDFNative, 1)
+					}
+					if ui.Button(c.Key("pdf-fclr"), "×").Padding(2, 6).Clicked() {
+						doc.PDFFindQuery = ""
+						a.pdfHost.clearSearch(doc.PDFNative)
+					}
+				}
+			}
 		})
+
+		// Keyboard shortcuts when the MyGo surface has focus (headless tests, search bar, non-macOS).
+		if !a.palette.Open {
+			if c.Shortcut(ui.Cmd, ui.KeyF) {
+				a.PDFFind()
+			} else if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyG) {
+				a.PDFFindPrev()
+			} else if c.Shortcut(ui.Cmd, ui.KeyG) {
+				a.PDFFindNext()
+			} else if !findFocused {
+				switch {
+				case c.Shortcut(ui.Cmd, ui.KeyEqual):
+					a.PDFZoomIn()
+				case c.Shortcut(ui.Cmd, ui.KeyMinus):
+					a.PDFZoomOut()
+				case c.Shortcut(ui.Cmd, ui.Key0):
+					a.PDFActualSize()
+				case c.Shortcut(ui.Cmd, ui.Key9):
+					a.PDFFitWidth()
+				}
+			}
+		}
+
+		if nativeReady {
+			a.renderNativePDFView(c)
+			return
+		}
+
+		a.renderPDFBitmapCanvas(c, doc, pal)
 	})
 }
