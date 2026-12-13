@@ -16,7 +16,6 @@ import (
 	"github.com/lgqfhwy/silkpane/internal/core/export"
 	"github.com/lgqfhwy/silkpane/internal/engine/excel"
 	mdeng "github.com/lgqfhwy/silkpane/internal/engine/markdown"
-	"github.com/lgqfhwy/silkpane/internal/engine/pdfview"
 	"github.com/lgqfhwy/silkpane/internal/engine/ppt"
 	"github.com/lgqfhwy/silkpane/internal/engine/textdoc"
 	"github.com/lgqfhwy/silkpane/internal/engine/word"
@@ -193,12 +192,14 @@ type TabDoc struct {
 	SlideImages              map[string]*ui.Bitmap
 
 	// PDF state
-	PDFDoc      *pdfview.Document
-	PDFZoom     float64
-	PDFDarkRead bool
-	PDFScroll   ui.ScrollState
-	PDFPass     string
-	PDFCurPage  int
+	PDFDoc       fallbackPDFHandle
+	PDFNative    *nativePDFDoc
+	PDFZoom      float64
+	PDFScroll    ui.ScrollState
+	PDFPass      string
+	PDFCurPage   int
+	PDFFindQuery string
+	PDFFindFocus bool
 }
 
 func (d *TabDoc) filename() string {
@@ -224,10 +225,11 @@ func (d *TabDoc) Close() {
 		_ = d.LargeText.Close()
 		d.LargeText = nil
 	}
-	if d.PDFDoc != nil {
-		_ = d.PDFDoc.Close()
-		d.PDFDoc = nil
+	if d.PDFNative != nil {
+		d.PDFNative.Close()
+		d.PDFNative = nil
 	}
+	closeFallbackPDF(d)
 }
 
 // updateWordCount caches the display strings alongside the text revision.
@@ -301,6 +303,10 @@ func newTextEditor(filename, text string) *editor.State {
 
 // OpenDocument loads a supported document without touching unrelated engines.
 func OpenDocument(id int, path string, onPDFReady func()) (*TabDoc, error) {
+	return openDocument(id, path, onPDFReady, false)
+}
+
+func openDocument(id int, path string, onPDFReady func(), useNativePDF bool) (*TabDoc, error) {
 	kind := DetectKind(path)
 	doc := &TabDoc{
 		ID:       id,
@@ -403,11 +409,15 @@ func OpenDocument(id int, path string, onPDFReady func()) (*TabDoc, error) {
 		doc.Deck = dk
 
 	case KindPDF:
-		pd, err := pdfview.Open(path, onPDFReady)
-		if err != nil {
+		if useNativePDF && supportsNativePDFHost {
+			if nd, err := openNativePDFDoc(path); err == nil && nd != nil {
+				doc.PDFNative = nd
+				break
+			}
+		}
+		if err := openFallbackPDF(doc, path, onPDFReady); err != nil {
 			return nil, err
 		}
-		doc.PDFDoc = pd
 	}
 	return doc, nil
 }

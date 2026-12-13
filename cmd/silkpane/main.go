@@ -58,7 +58,17 @@ func main() {
 			&mygo.MenuItem{Label: "Save As…", Accelerator: "CmdOrCtrl+Shift+S", Click: on(func() { app.SaveActive(true) })},
 			sep(),
 			&mygo.MenuItem{Label: "Export Vector PDF…", Accelerator: "CmdOrCtrl+Shift+E", Click: on(app.ExportActivePDF)},
+			sep(),
+			&mygo.MenuItem{Label: "Close Tab", Accelerator: "CmdOrCtrl+W", Click: on(app.CloseActiveTab)},
 		)
+
+		pdfFindItem := &mygo.MenuItem{Label: "Find…", Accelerator: "CmdOrCtrl+F", Disabled: true, Click: on(app.PDFFind)}
+		pdfFindNextItem := &mygo.MenuItem{Label: "Find Next", Accelerator: "CmdOrCtrl+G", Disabled: true, Click: on(app.PDFFindNext)}
+		pdfFindPrevItem := &mygo.MenuItem{Label: "Find Previous", Accelerator: "CmdOrCtrl+Shift+G", Disabled: true, Click: on(app.PDFFindPrev)}
+		pdfZoomInItem := &mygo.MenuItem{Role: mygo.RoleZoomIn, Disabled: true, Click: on(app.PDFZoomIn)}
+		pdfZoomOutItem := &mygo.MenuItem{Role: mygo.RoleZoomOut, Disabled: true, Click: on(app.PDFZoomOut)}
+		pdfActualSizeItem := &mygo.MenuItem{Role: mygo.RoleResetZoom, Disabled: true, Click: on(app.PDFActualSize)}
+		pdfFitWidthItem := &mygo.MenuItem{Label: "Fit Width", Accelerator: "CmdOrCtrl+9", Disabled: true, Click: on(app.PDFFitWidth)}
 
 		// Clean native OS Menu Bar
 		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
@@ -87,6 +97,10 @@ func main() {
 					{Role: mygo.RoleCopy},
 					{Role: mygo.RolePaste},
 					{Role: mygo.RoleSelectAll},
+					sep(),
+					pdfFindItem,
+					pdfFindNextItem,
+					pdfFindPrevItem,
 				},
 			},
 			{
@@ -95,9 +109,23 @@ func main() {
 					{Label: "Command Palette", Accelerator: "CmdOrCtrl+K", Click: on(app.OpenPalette)},
 					{Label: "Toggle Sidebar", Accelerator: "CmdOrCtrl+Shift+L", Click: on(app.ToggleSidebar)},
 					{Label: "Search Files", Accelerator: "CmdOrCtrl+Shift+F", Click: on(app.ToggleFileSearch)},
+					sep(),
+					pdfZoomInItem,
+					pdfZoomOutItem,
+					pdfActualSizeItem,
+					pdfFitWidthItem,
 				},
 			},
 		}))
+		app.BindPDFMenu(
+			pdfFindItem,
+			pdfFindNextItem,
+			pdfFindPrevItem,
+			pdfZoomInItem,
+			pdfZoomOutItem,
+			pdfActualSizeItem,
+			pdfFitWidthItem,
+		)
 
 		// Open any files passed via command line arguments.
 		for _, arg := range os.Args[1:] {

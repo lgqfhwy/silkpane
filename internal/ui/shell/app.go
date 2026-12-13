@@ -50,6 +50,9 @@ type App struct {
 	fileDragOver       bool
 	welcomeNewOpen     bool
 	welcomeOpenMenu    bool
+	pdfHost            pdfHost
+	pdfMenuItems       []*mygo.MenuItem
+	pdfMenuEnabled     bool
 }
 
 // NewApp constructs the Silkpane application state.
@@ -101,7 +104,7 @@ func (a *App) openPath(path string, replace bool) {
 			a.Win.Update(func() {})
 		}
 	}
-	doc, err := OpenDocument(a.allocID(), path, onPDFReady)
+	doc, err := openDocument(a.allocID(), path, onPDFReady, a.Win != nil)
 	if err != nil {
 		a.statusNote = fmt.Sprintf("Open failed: %v", err)
 		a.refreshWindow()
@@ -112,12 +115,16 @@ func (a *App) openPath(path string, replace bool) {
 	}
 	a.statusNote = "Opened " + doc.Title
 	if active := a.activeDoc(); replace && active != nil && a.canReplace(active) {
+		if active.Kind == KindPDF {
+			a.pdfHost.detach()
+		}
 		active.Close()
 		a.tabs[a.activeIdx] = doc
 	} else {
 		a.tabs = append(a.tabs, doc)
 		a.activeIdx = len(a.tabs) - 1
 	}
+	a.syncPDFState()
 	a.refreshWindow()
 }
 
@@ -233,12 +240,139 @@ func (a *App) closeTab(idx int) {
 	if idx < 0 || idx >= len(a.tabs) {
 		return
 	}
+	if a.tabs[idx].Kind == KindPDF && idx == a.activeIdx {
+		a.pdfHost.detach()
+	}
 	a.tabs[idx].Close()
 	a.tabs = append(a.tabs[:idx], a.tabs[idx+1:]...)
 	if idx < a.activeIdx {
 		a.activeIdx--
 	} else if a.activeIdx >= len(a.tabs) {
 		a.activeIdx = len(a.tabs) - 1
+	}
+	a.syncPDFState()
+	a.refreshWindow()
+}
+
+// CloseActiveTab closes the currently active document tab, if any.
+func (a *App) CloseActiveTab() {
+	if len(a.tabs) > 0 {
+		a.closeTab(a.activeIdx)
+	}
+}
+
+// BindPDFMenu registers native menu items that are enabled only while an unlocked PDF tab is active.
+func (a *App) BindPDFMenu(items ...*mygo.MenuItem) {
+	a.pdfMenuItems = items
+	a.pdfMenuEnabled = false
+	for _, it := range items {
+		if it != nil {
+			it.SetEnabled(false)
+		}
+	}
+	a.syncPDFState()
+}
+
+func (a *App) syncPDFState() {
+	doc := a.activeDoc()
+	activeUnlockedPDF := doc != nil && doc.Kind == KindPDF &&
+		((doc.PDFNative != nil && !doc.PDFNative.locked) || fallbackPDFUnlocked(doc))
+	if doc == nil || doc.Kind != KindPDF || doc.PDFNative == nil || doc.PDFNative.locked {
+		a.pdfHost.detach()
+	}
+	if activeUnlockedPDF != a.pdfMenuEnabled {
+		a.pdfMenuEnabled = activeUnlockedPDF
+		for _, it := range a.pdfMenuItems {
+			if it != nil {
+				it.SetEnabled(activeUnlockedPDF)
+			}
+		}
+	}
+}
+
+// PDFFind focuses the PDF search bar and restores keyboard focus to the MyGo surface.
+func (a *App) PDFFind() {
+	doc := a.activeDoc()
+	if doc == nil || doc.Kind != KindPDF {
+		return
+	}
+	doc.PDFFindFocus = true
+	a.pdfHost.restoreSurfaceFocus(a.Win)
+	a.refreshWindow()
+}
+
+// PDFFindNext jumps to the next PDF search match.
+func (a *App) PDFFindNext() {
+	doc := a.activeDoc()
+	if doc == nil || doc.Kind != KindPDF || doc.PDFNative == nil {
+		return
+	}
+	a.pdfHost.stepMatch(doc.PDFNative, 1)
+	a.refreshWindow()
+}
+
+// PDFFindPrev jumps to the previous PDF search match.
+func (a *App) PDFFindPrev() {
+	doc := a.activeDoc()
+	if doc == nil || doc.Kind != KindPDF || doc.PDFNative == nil {
+		return
+	}
+	a.pdfHost.stepMatch(doc.PDFNative, -1)
+	a.refreshWindow()
+}
+
+// PDFZoomIn zooms the active PDF in.
+func (a *App) PDFZoomIn() {
+	doc := a.activeDoc()
+	if doc == nil || doc.Kind != KindPDF {
+		return
+	}
+	if doc.PDFNative != nil && a.Win != nil {
+		a.pdfHost.zoomOp(1)
+	} else {
+		doc.PDFZoom = min(4.0, max(0.25, doc.PDFZoom*1.25))
+	}
+	a.refreshWindow()
+}
+
+// PDFZoomOut zooms the active PDF out.
+func (a *App) PDFZoomOut() {
+	doc := a.activeDoc()
+	if doc == nil || doc.Kind != KindPDF {
+		return
+	}
+	if doc.PDFNative != nil && a.Win != nil {
+		a.pdfHost.zoomOp(-1)
+	} else {
+		doc.PDFZoom = max(0.25, doc.PDFZoom/1.25)
+	}
+	a.refreshWindow()
+}
+
+// PDFActualSize resets the active PDF zoom to 100%.
+func (a *App) PDFActualSize() {
+	doc := a.activeDoc()
+	if doc == nil || doc.Kind != KindPDF {
+		return
+	}
+	if doc.PDFNative != nil && a.Win != nil {
+		a.pdfHost.zoomOp(0)
+	} else {
+		doc.PDFZoom = 1.0
+	}
+	a.refreshWindow()
+}
+
+// PDFFitWidth fits the active PDF width to the viewport.
+func (a *App) PDFFitWidth() {
+	doc := a.activeDoc()
+	if doc == nil || doc.Kind != KindPDF {
+		return
+	}
+	if doc.PDFNative != nil && a.Win != nil {
+		a.pdfHost.zoomOp(2)
+	} else {
+		doc.PDFZoom = 1.25
 	}
 	a.refreshWindow()
 }
@@ -392,6 +526,8 @@ func (a *App) ToggleFileSearch() {
 	a.showSidebar = true
 	if !a.searchOpen {
 		a.fileFilter = ""
+	} else {
+		a.pdfHost.restoreSurfaceFocus(a.Win)
 	}
 	a.refreshWindow()
 }
@@ -399,6 +535,7 @@ func (a *App) ToggleFileSearch() {
 // OpenPalette opens the Cmd+K command palette.
 func (a *App) OpenPalette() {
 	a.palette.Open = true
+	a.pdfHost.restoreSurfaceFocus(a.Win)
 	a.refreshWindow()
 }
 
@@ -420,6 +557,9 @@ func (a *App) View(c *ui.Context) {
 	switch {
 	case c.Shortcut(ui.Cmd, ui.KeyK):
 		a.palette.Open = !a.palette.Open
+		if a.palette.Open {
+			a.pdfHost.restoreSurfaceFocus(a.Win)
+		}
 	case c.Shortcut(ui.Cmd|ui.Shift, ui.KeyL):
 		a.ToggleSidebar()
 	case c.Shortcut(ui.Cmd|ui.Shift, ui.KeyF):
@@ -455,6 +595,7 @@ func (a *App) View(c *ui.Context) {
 
 	root.Children(func() {
 		doc := a.activeDoc()
+		a.syncPDFState()
 		if doc != nil {
 			doc.refreshStructure()
 		}
@@ -751,13 +892,20 @@ func (a *App) renderStatusBar(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 				detail = fmt.Sprintf("Slide %d / %d · 16:9 Vector Stage", doc.SlideIdx+1, len(doc.Deck.Slides))
 			}
 		case KindPDF:
-			if doc.PDFDoc != nil {
-				n := doc.PDFDoc.PageCount()
+			var n int
+			var backend string
+			if doc.PDFNative != nil {
+				n = doc.PDFNative.pageCount
+				backend = "macOS PDFKit (0 MB)"
+			} else {
+				n, backend = fallbackPDFStatus(doc)
+			}
+			if backend != "" {
 				unit := "pages"
 				if n == 1 {
 					unit = "page"
 				}
-				detail = fmt.Sprintf("%d %s · %s", n, unit, doc.PDFDoc.BackendName())
+				detail = fmt.Sprintf("%d %s · %s", n, unit, backend)
 			}
 		case KindJSON:
 			if doc.JSONValid {
