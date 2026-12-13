@@ -48,13 +48,11 @@ func main() {
 		}
 		sep := func() *mygo.MenuItem { return &mygo.MenuItem{Type: mygo.MenuItemSeparator} }
 
-		fileSubmenu := []*mygo.MenuItem{
-			{Label: "New Markdown", Click: on(func() { app.NewBlank(shell.KindMarkdown) })},
-			{Label: "New Word (.docx)", Click: on(func() { app.NewBlank(shell.KindWord) })},
-			{Label: "New Excel (.xlsx)", Click: on(func() { app.NewBlank(shell.KindExcel) })},
-			{Label: "New PowerPoint (.pptx)", Click: on(func() { app.NewBlank(shell.KindPPT) })},
-			sep(),
+		var fileSubmenu []*mygo.MenuItem
+		for _, opt := range shell.NewFileOptions() {
+			fileSubmenu = append(fileSubmenu, &mygo.MenuItem{Label: "New " + opt.Name, Click: on(func() { app.NewBlank(opt.Kind) })})
 		}
+		fileSubmenu = append(fileSubmenu, sep())
 		if osutil.SupportsUnifiedOpen {
 			fileSubmenu = append(fileSubmenu, &mygo.MenuItem{Label: "Open…", Accelerator: "CmdOrCtrl+O", Click: on(app.OpenDialog)})
 		} else {

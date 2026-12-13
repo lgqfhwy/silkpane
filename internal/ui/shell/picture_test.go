@@ -133,7 +133,7 @@ func TestPictureViewer(t *testing.T) {
 	tt.Key(0, ui.KeyLeft)
 	awaitSidebar(t, tt, func() bool { return a.activeDoc().Path == path && a.activeDoc().picture.src != nil })
 	v = a.activeDoc().picture
-	a.NewBlank(KindTXT)
+	a.NewBlank(KindCode)
 	tt.Frame()
 	if v.src != nil || !save.IsEnabled() || zoom.IsEnabled() {
 		t.Fatal("inactive image state leaked into text editor")

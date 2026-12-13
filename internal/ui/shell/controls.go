@@ -51,26 +51,13 @@ func (a *App) viewMenu(m *ui.Menu, d *TabDoc) {
 		m.Separator()
 		a.svgMenu(m, d)
 	}
-	if d.Kind == KindTXT && d.Editor != nil {
+	if d.Kind == KindCode {
 		m.Separator()
-		if m.Item("Line Numbers").Checked(d.lines).Chosen() {
-			d.lines = !d.lines
+		if m.Item(changeLanguage).Trailing(d.CodeLang).Chosen() {
+			a.chooseLanguage(d)
 		}
-		if m.Item("Monospaced Font").Checked(d.mono).Chosen() {
-			d.mono = !d.mono
-		}
-	}
-	if (d.Kind == KindTXT || d.Kind == KindCode || d.Kind == KindHTML) && d.Editor != nil {
-		if m.Item("Soft Wrap").Checked(d.SoftWrap).Chosen() {
-			d.SoftWrap = !d.SoftWrap
-			d.Editor.SoftWrap = d.SoftWrap
-		}
-	}
-	if d.Kind == KindJSON {
-		m.Separator()
-		if m.Item("Query Path…").Chosen() {
-			d.findOpen = true
-			d.findFocus = true
+		if d.Editor != nil && m.Item("Soft Wrap").Checked(d.Editor.SoftWrap).Chosen() {
+			d.Editor.SoftWrap = !d.Editor.SoftWrap
 		}
 	}
 	if d.Kind == KindPPT {
@@ -107,11 +94,6 @@ func (d *TabDoc) present() {
 	d.finishInline(true)
 	d.picker = ""
 	d.Presenting = true
-}
-
-func (d *TabDoc) setJSONMode(mode int) {
-	d.JSONViewMode = mode
-	d.focusEditor = mode == 0
 }
 
 func (a *App) slideMenuItem(m *ui.Menu, d *TabDoc) {
@@ -167,16 +149,6 @@ func (a *App) moreMenu(m *ui.Menu, d *TabDoc) {
 		}
 		a.slideMenuItem(m, d)
 		tools("Insert")
-	case KindJSON:
-		for i, label := range []string{"Source", "Tree"} {
-			if m.Item(label).Checked(d.JSONViewMode == i).Disabled(i == 1 && !d.JSONValid).Chosen() {
-				d.setJSONMode(i)
-			}
-		}
-		if d.tableReady() && m.Item("Open as Sheet").Chosen() {
-			a.jsonSheet(d)
-		}
-		tools("JSON Tools")
 	case KindPDF:
 		if _, n := d.pdfPages(); n > 0 {
 			if m.Item("Pages").Checked(a.showSidebar && a.outlineOpen).Chosen() {

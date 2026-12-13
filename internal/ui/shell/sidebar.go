@@ -301,8 +301,10 @@ func (d *TabDoc) hasOutline() bool {
 		return false
 	}
 	switch d.Kind {
-	case KindMarkdown, KindCode:
+	case KindMarkdown:
 		return d.Editor != nil
+	case KindCode:
+		return d.Editor != nil && d.CodeLang != plainText && d.CodeLang != "JSON" && d.CodeLang != "HTML"
 	case KindWord:
 		return d.WordRT != nil
 	case KindExcel:
