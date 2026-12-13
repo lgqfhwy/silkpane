@@ -97,7 +97,7 @@ func TestWindowChrome(t *testing.T) {
 	}
 	for _, tb := range []ui.TitleBar{{}, {Left: 76, Height: 44, Right: 18}} {
 		tt.SetTitleBar(tb)
-		barH := max(float32(26), tb.Height)
+		barH := max(float32(32), tb.Height)
 		closed := bounds("Document title bar")
 		tt.Move(w-50, 100)
 		if _, ok := tt.Find("Toggle sidebar"); ok {
@@ -144,7 +144,7 @@ func TestWindowChrome(t *testing.T) {
 		if content != (ui.Rect{X: main.X, Y: barH + 26, W: main.W, H: h - barH - 26}) {
 			t.Fatalf("unexpected document area %+v", content)
 		}
-		clickCodeControl(t, tt, "▶ Present")
+		clickCodeControl(t, tt, "Present")
 		if content := bounds("Document area"); content != (ui.Rect{W: w, H: h}) {
 			t.Fatalf("presenter area %+v", content)
 		}
@@ -649,7 +649,12 @@ func TestUneditedPowerPointSlidePixels(t *testing.T) {
 	before := append([]byte(nil), stage.Image().Pix...)
 	app.SetActiveSlide(0, false)
 	tt := ui.NewTester(app.View, 1180, 780)
-	clickCodeControl(t, tt, "Insert")
+	tt.Move(500, 16)
+	clickCodeControl(t, tt, "More")
+	if err := tt.ChooseMenuItem("Insert"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	clickCodeControl(t, tt, "+ Shape ▾")
 	clickCodeControl(t, tt, "Triangle")
 	edited := filepath.Join(t.TempDir(), "edited.pptx")
@@ -692,6 +697,7 @@ func TestWordEditing(t *testing.T) {
 		}
 		return ps
 	}
+	tt.Move(500, 16)
 	click("Format")
 	click("Word Document")
 	tt.Key(ui.Cmd, ui.KeyA)
@@ -848,6 +854,7 @@ func TestWordCompactStripAndFiles(t *testing.T) {
 	a := shell.NewApp()
 	a.OpenPath(source)
 	tt := ui.NewTester(a.View, 790, 640)
+	tt.Move(500, 16)
 	clickCodeControl(t, tt, "Format")
 	r, ok := tt.Find("H1")
 	if !ok || r.H < 12 {
@@ -887,6 +894,7 @@ func TestWordTablePresetsAndUndo(t *testing.T) {
 			a := shell.NewApp()
 			a.NewSample(shell.KindWord)
 			tt := ui.NewTester(a.View, 1960, 720)
+			tt.Move(500, 16)
 			clickCodeControl(t, tt, "Format")
 			clickCodeControl(t, tt, "+ Table ▾")
 			clickCodeControl(t, tt, preset.label)
@@ -931,6 +939,7 @@ func TestExcelEditing(t *testing.T) {
 	}
 	app.OpenPath(path)
 	tt := ui.NewTester(app.View, 1500, 780)
+	tt.Move(500, 16)
 	clickCodeControl(t, tt, "Format")
 	click := func(label string) {
 		t.Helper()
@@ -1215,12 +1224,12 @@ func TestDocumentChromeByFormat(t *testing.T) {
 				t.Fatalf("document stops above bottom edge: %+v", body)
 			}
 			tt.Move(860, 13)
-			wantCount := calm || kind == shell.KindWord || kind == shell.KindTXT
+			wantCount := calm || kind == shell.KindTXT
 			if _, ok := tt.Find("Word Count"); ok != wantCount {
 				t.Fatalf("Word Count visible=%v for %s", ok, kind.Badge())
 			}
-			if _, ok := tt.Find("Show Outline Popover"); ok != calm {
-				t.Fatalf("outline button visible=%v for %s", ok, kind.Badge())
+			if _, ok := tt.Find("More"); !ok {
+				t.Fatalf("missing More for %s", kind.Badge())
 			}
 			if tt.HasText("Commands") {
 				t.Fatal("Commands appeared on titlebar hover")
@@ -1233,7 +1242,7 @@ func TestDocumentChromeByFormat(t *testing.T) {
 			tt.Key(0, ui.KeyEscape)
 			app.NewSample(shell.KindCode)
 			tt.Frame()
-			if tabs := chromeBounds(t, tt, "Document tabs"); tabs.Y != 26 || tabs.H != 26 {
+			if tabs := chromeBounds(t, tt, "Document tabs"); tabs.Y != 32 || tabs.H != 26 {
 				t.Fatalf("unexpected multi-file tab row: %+v", tabs)
 			}
 			if tt.HasText("Commands  ⌘K") {
@@ -1309,11 +1318,11 @@ func TestFlatTabChrome(t *testing.T) {
 	tt.Frame()
 	tt.Move(800, 450)
 	tabs := chromeBounds(t, tt, "Document tabs")
-	if tabs != (ui.Rect{X: 270, Y: 26, W: 730, H: 26}) {
+	if tabs != (ui.Rect{X: 270, Y: 32, W: 730, H: 26}) {
 		t.Fatalf("tab bar %+v", tabs)
 	}
 	plus, ok := tt.AccessByRole(ui.RoleButton, "New Tab")
-	if !ok || plus.Bounds != (ui.Rect{X: 972, Y: 26, W: 28, H: 26}) || plus.Description != "New Tab (⌘T)" {
+	if !ok || plus.Bounds != (ui.Rect{X: 972, Y: 32, W: 28, H: 26}) || plus.Description != "New Tab (⌘T)" {
 		t.Fatalf("new tab %+v", plus)
 	}
 	img := tt.Image()
@@ -1331,7 +1340,7 @@ func TestFlatTabChrome(t *testing.T) {
 			t.Fatalf("tab %q %+v", name, n)
 		}
 		r := n.Bounds
-		if r != (ui.Rect{X: 270 + 234*float32(i), Y: 26, W: 234, H: 26}) {
+		if r != (ui.Rect{X: 270 + 234*float32(i), Y: 32, W: 234, H: 26}) {
 			t.Fatalf("unequal tab %s: %+v", name, r)
 		}
 		x, y := int(r.X), int(r.Y)
@@ -1371,7 +1380,7 @@ func TestFlatTabChrome(t *testing.T) {
 			t.Fatalf("visible close on resting %s", name)
 		}
 	}
-	pixel(972, 28, line)
+	pixel(972, 34, line)
 	tt.Move(dirty.X+60, dirty.Y+13)
 	close := chromeBounds(t, tt, "Close Untitled.md")
 	if close.W != 18 || close.H != 18 || close.X+close.W > dirty.X+25 || close.Y+9 != dirty.Y+13 {
@@ -1420,7 +1429,7 @@ func TestDocumentTitleProxyAndMenu(t *testing.T) {
 	tt.Move(600, 160)
 	title := chromeBounds(t, tt, "Document actions")
 	name := chromeBounds(t, tt, "Plan.md")
-	if title.X+title.W/2 != 450 || name.X-title.X != 17 {
+	if title.X+title.W/2 != 450 || name.X+name.W/2 != 450 {
 		t.Fatalf("title geometry %+v filename %+v", title, name)
 	}
 	white := color.RGBA{255, 255, 255, 255}
@@ -1435,8 +1444,8 @@ func TestDocumentTitleProxyAndMenu(t *testing.T) {
 		}
 		return n
 	}
-	proxy := ui.Rect{X: title.X, Y: title.Y + 6, W: 12, H: 14}
-	chevron := ui.Rect{X: title.X + title.W - 8, Y: title.Y + 8, W: 8, H: 10}
+	proxy := ui.Rect{X: name.X - 17, Y: title.Y + 9, W: 12, H: 14}
+	chevron := ui.Rect{X: name.X + name.W + 5, Y: title.Y + 11, W: 8, H: 10}
 	rest := tt.Image()
 	if inkCount(proxy, rest) == 0 || inkCount(chevron, rest) != 0 {
 		t.Fatal("expected proxy alone on resting title")
@@ -1483,15 +1492,15 @@ func TestDocumentTitleProxyAndMenu(t *testing.T) {
 	tt.ClickAt(450, 95)
 	tt.Type("edited")
 	tt.Frame()
-	if !tt.HasText("— Edited") || tt.HasText("Plan.md •") {
-		t.Fatal("dirty status not displayed next to filename")
+	if !tt.HasText("— Edited") || tt.HasText("Plan.md •") || chromeBounds(t, tt, "Plan.md") != name {
+		t.Fatal("dirty status did not preserve the filename position")
 	}
 	clickCodeControl(t, tt, "Document actions")
 	if err := tt.ChooseMenuItem("Save"); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)
-	if err != nil || !bytes.Contains(data, []byte("edited")) || tt.HasText("— Edited") {
+	if err != nil || !bytes.Contains(data, []byte("edited")) || tt.HasText("— Edited") || chromeBounds(t, tt, "Plan.md") != name {
 		t.Fatalf("title menu Save: %q, %v", data, err)
 	}
 	app.NewSample(shell.KindCode)

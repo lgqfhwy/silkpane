@@ -135,28 +135,16 @@ func (a *App) renderPDFView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 	})
 }
 
-func (a *App) pdfTools(c *ui.Context, d *TabDoc, p theme.Palette) {
-	native := d.PDFNative != nil
-	n, i, z := fallbackPDFPageCount(d), d.PDFCurPage, d.PDFZoom
-	if native {
-		n, i, z = d.PDFNative.pageCount, d.PDFNative.savedPage, d.PDFNative.savedScale
+func (d *TabDoc) pdfPages() (page, total int) {
+	if d.PDFNative != nil {
+		return d.PDFNative.savedPage + 1, d.PDFNative.pageCount
 	}
-	if n < 1 {
-		return
-	}
-	if quiet(c, p, "Pages", fmt.Sprintf("%d / %d", i+1, n), a.showSidebar && a.outlineOpen).Clicked() {
-		a.showSidebar = !(a.showSidebar && a.outlineOpen)
-		a.outlineOpen = a.showSidebar
-		a.searchOpen = false
-		a.fileFilter = ""
-	}
-	if quiet(c, p, "Zoom out", "−", false).Clicked() {
-		a.PDFZoomOut()
-	}
-	if quiet(c, p, "Actual size", fmt.Sprintf("%.0f%%", z*100), false).Clicked() {
-		a.PDFActualSize()
-	}
-	if quiet(c, p, "Zoom in", "+", false).Clicked() {
-		a.PDFZoomIn()
-	}
+	return d.PDFCurPage + 1, fallbackPDFPageCount(d)
+}
+
+func (a *App) togglePages() {
+	a.showSidebar = !(a.showSidebar && a.outlineOpen)
+	a.outlineOpen = a.showSidebar
+	a.searchOpen = false
+	a.fileFilter = ""
 }

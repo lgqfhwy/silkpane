@@ -224,7 +224,7 @@ func (a *App) renderPicture(c *ui.Context, d *TabDoc, p theme.Palette) {
 	if v == nil {
 		return
 	}
-	if !a.palette.Open && !a.filterFocused && !a.titleMenuOpen && a.closeDoc == nil {
+	if !a.palette.Open && !a.filterFocused && !a.titleMenuOpen && !a.moreOpen && a.closeDoc == nil {
 		for _, key := range []ui.Key{ui.KeyEqual, ui.KeyMinus, ui.Key0, ui.Key9} {
 			if c.Shortcut(ui.Cmd, key) {
 				v.zoomKey(key)

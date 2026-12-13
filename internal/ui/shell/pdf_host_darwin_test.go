@@ -35,7 +35,7 @@ func TestNativePDFDocOpenAndToolbar(t *testing.T) {
 	}
 	nd.Close()
 
-	// Headless UI test verifying simplified PDF toolbar (Zoom In/Out only, no Dark Read or Fit Width button).
+	// The page shortcut appears on hover. Zoom controls live in More.
 	app := NewApp()
 	app.OpenPath(pdfPath)
 	tt := ui.NewTester(app.View, 960, 640)
@@ -49,16 +49,20 @@ func TestNativePDFDocOpenAndToolbar(t *testing.T) {
 	if doc == nil {
 		t.Fatalf("expected active PDF doc")
 	}
+	tt.Move(500, 16)
+	if !tt.HasText("1 / 1") || tt.HasText("Zoom In") {
+		t.Fatal("expected just the page counter in the title bar")
+	}
 	z0 := doc.PDFZoom
-	app.PDFZoomIn()
+	chooseTitleAction(t, tt, "Zoom In")
 	if doc.PDFZoom <= z0 {
 		t.Fatalf("expected zoom increase: %v -> %v", z0, doc.PDFZoom)
 	}
-	app.PDFZoomOut()
+	chooseTitleAction(t, tt, "Zoom Out")
 	if doc.PDFZoom >= z0*1.25 {
 		t.Fatalf("expected zoom decrease, got %v", doc.PDFZoom)
 	}
-	app.PDFActualSize()
+	chooseTitleAction(t, tt, "Actual Size")
 	if doc.PDFZoom != 1.0 {
 		t.Fatalf("expected actual size 1.0, got %v", doc.PDFZoom)
 	}

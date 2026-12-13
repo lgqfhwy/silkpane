@@ -16,6 +16,7 @@ const (
 	iconBack
 	iconChevron
 	iconSidebar
+	iconEllipsis
 )
 
 func sidebarIcon(c *ui.Context, icon sidebarGlyph, ink ui.Color) {
@@ -33,6 +34,8 @@ func sidebarIcon(c *ui.Context, icon sidebarGlyph, ink ui.Color) {
 		w, h = 10, 12
 	case iconMore:
 		w, h = 3, 12
+	case iconEllipsis:
+		w, h = 12, 2
 	case iconFolder:
 		w, h = 13, 11
 	case iconPage:
@@ -77,6 +80,10 @@ func sidebarIcon(c *ui.Context, icon sidebarGlyph, ink ui.Color) {
 		case iconMore:
 			for i := 0; i < 3; i++ {
 				p.Fill(ui.Rect{X: x + .5, Y: y + float32(i)*4.5, W: 2, H: 2}, ink, 1)
+			}
+		case iconEllipsis:
+			for i := 0; i < 3; i++ {
+				p.Fill(ui.Rect{X: x + float32(i)*5, Y: y, W: 2, H: 2}, ink, 1)
 			}
 		case iconList:
 			p.Stroke(r, ink, 0, 1)
