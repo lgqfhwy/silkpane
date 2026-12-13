@@ -33,6 +33,8 @@ func main() {
 			Content:       ui.View(app.View),
 		})
 
+		app.Win.OnClosed(app.CloseVideos)
+		app.Win.OnLeaveFullScreen(app.ExitVideoFullScreen)
 		app.Win.OnClose(func(e *mygo.CloseEvent) {
 			if !app.CanClose(false) {
 				e.PreventDefault()

@@ -62,10 +62,19 @@ func OpenBytes(data []byte) (*Package, error) {
 
 // ReadPart reads a named OPC part (e.g. "word/document.xml"), checking modified overlays first.
 func (p *Package) ReadPart(name string) ([]byte, error) {
+	return p.ReadPartLimit(name, ^uint64(0))
+}
+
+// ReadPartLimit rejects large parts before allocating their uncompressed data.
+// archive/zip also checks the stream against its stated uncompressed length.
+func (p *Package) ReadPartLimit(name string, limit uint64) ([]byte, error) {
 	if p.deleted[name] {
 		return nil, os.ErrNotExist
 	}
 	if b, ok := p.overlays[name]; ok {
+		if uint64(len(b)) > limit {
+			return nil, fmt.Errorf("part exceeds %d bytes", limit)
+		}
 		return b, nil
 	}
 	if len(p.rawZip) == 0 {
@@ -77,6 +86,9 @@ func (p *Package) ReadPart(name string) ([]byte, error) {
 	}
 	for _, f := range zr.File {
 		if f.Name == name {
+			if f.UncompressedSize64 > limit {
+				return nil, fmt.Errorf("part exceeds %d bytes", limit)
+			}
 			rc, err := f.Open()
 			if err != nil {
 				return nil, err

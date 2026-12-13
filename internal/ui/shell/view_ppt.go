@@ -52,9 +52,10 @@ func (a *App) renderPPTView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 			}
 			stageW := stageBaseW * scale
 			stageH := stageBaseH * scale
-			ui.Box(c.Key("ppt-present")).Width(stageW).Height(stageH).Draw(func(p *ui.Painter, r ui.Rect) {
+			stage := ui.Box(c.Key("ppt-present")).Width(stageW).Height(stageH).Draw(func(p *ui.Painter, r ui.Rect) {
 				drawSlideStage(p, r, slide, doc.SlideImages, scale, 0, nil, pal, true)
 			})
+			a.slideVideos(c, stage, doc, slide, scale)
 			if doc.hintUntil.IsZero() {
 				doc.hintUntil = c.Now().Add(2400 * time.Millisecond)
 			}

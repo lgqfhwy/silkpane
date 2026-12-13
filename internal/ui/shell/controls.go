@@ -47,6 +47,12 @@ func (a *App) svgMenu(m *ui.Menu, d *TabDoc) {
 }
 
 func (a *App) viewMenu(m *ui.Menu, d *TabDoc) {
+	if d.Kind == KindVideo && isVideoPath(d.Path) {
+		m.Separator()
+		if m.Item("Open in default player").Chosen() {
+			a.externalVideo(d)
+		}
+	}
 	if (d.Kind == KindImage || d.Kind == KindCode && d.Editor != nil) && pictureExt(d.Path) == "svg" {
 		m.Separator()
 		a.svgMenu(m, d)

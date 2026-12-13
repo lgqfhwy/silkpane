@@ -181,6 +181,7 @@ func (a *App) pptCanvas(c *ui.Context, d *TabDoc, s *ppt.Slide, pal theme.Palett
 			p.Transform(ui.Rotation(sh.Rotation), rect.X+rect.W/2, rect.Y+rect.H/2, func() { p.Stroke(canvasRect(selectedBox(d, sh), r, scale), pal.Accent, 0, 2) })
 		}
 	})
+	a.slideVideos(c, stage, d, s, scale)
 	sh := s.FindShape(d.SelShapeID)
 	px, py, over := stage.PointerPosition()
 	x, y := px/scale, py/scale
