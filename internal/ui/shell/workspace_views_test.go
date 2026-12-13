@@ -127,11 +127,11 @@ func TestQuietWordAndSlides(t *testing.T) {
 	if !ok || canvas.W < 300 {
 		t.Fatalf("small viewport %+v", canvas)
 	}
-	sidebarClick(t, tt, "Slides")
+	chooseTitleAction(t, tt, "Slides")
 	if next, _ := tt.Find("Slide canvas"); next != canvas {
 		t.Fatalf("picker resized slide %+v to %+v", canvas, next)
 	}
-	sidebarClick(t, tt, "Slides")
+	chooseTitleAction(t, tt, "Slides")
 	p := a.activeDoc()
 	p.SelShapeID = p.Deck.Slides[0].Shapes[0].ID
 	tt.Frame()
@@ -167,11 +167,11 @@ func TestRecordAndCommentViews(t *testing.T) {
 					t.Fatal("wrong error line")
 				}
 			} else {
-				sidebarClick(t, tt, "Tree")
+				chooseTitleAction(t, tt, "Tree")
 				if d.JSONTree == nil || !tt.HasText("$") {
 					t.Fatal("tree is empty")
 				}
-				sidebarClick(t, tt, "More")
+				chooseTitleAction(t, tt, "JSON Tools")
 				sidebarClick(t, tt, "Query path")
 				if q, ok := tt.Find("JSON path"); !ok || q.X+q.W > 720 || q.W > 325 {
 					t.Fatalf("query clipped %+v", q)
@@ -220,7 +220,7 @@ func TestSheetVisibilityAndLightTable(t *testing.T) {
 	if tt.HasText("Formula bar") || tt.HasText("+") || !tt.HasText("TSV  ·  Tab") {
 		t.Fatal(tt.Texts())
 	}
-	sidebarClick(t, tt, "Table")
+	chooseTitleAction(t, tt, "Table")
 	if !tt.HasText("Save as XLSX…") || tt.HasText("Merge") {
 		t.Fatal("unsupported delimiter formatting")
 	}

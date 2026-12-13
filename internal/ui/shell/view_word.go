@@ -24,7 +24,7 @@ func (a *App) renderWordView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 func (a *App) wordSelection(c *ui.Context, d *TabDoc, p theme.Palette, ed ui.Element, scale float32, viewport ui.Rect) {
 	rt := d.WordRT
 	start, end := rt.Selection()
-	if start == end || a.palette.Open || a.closeDoc != nil || a.titleMenuOpen || a.filterFocused {
+	if start == end || a.palette.Open || a.closeDoc != nil || a.titleMenuOpen || a.moreOpen || a.filterFocused {
 		return
 	}
 	caret, ok := rt.CaretRect()
