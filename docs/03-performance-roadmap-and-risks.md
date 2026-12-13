@@ -97,7 +97,7 @@ silkpane/
 │   │   ├── excel/                # Excel 模块：Excelize/EFP、稀疏列式瓦片、120fps 网格画布、并行 DAG 公式
 │   │   ├── word/                 # Word 模块：DOCX 无损编解码、样式级联、流式/增量分页双视图
 │   │   ├── ppt/                  # PPT 模块：PPTX 编解码、矢量场景图、2D 仿射变换、双屏演讲者模式
-│   │   └── pdfview/              # PDF 查看模块：分块瓦片渲染、LRU GPU 纹理缓存、目录大纲、全文搜索与暗色反色 Shader
+│   │   └── pdfview/              # PDF 查看模块：分块瓦片渲染、LRU GPU 纹理缓存、目录大纲与全文搜索
 │   └── ui/
 │       ├── shell/                # 默认零工具栏融合窗体、隐藏式大纲/文件树侧栏、极速启动器
 │       ├── bubble/               # 选区按需浮现的液态毛玻璃迷你气泡与折叠检查器
@@ -126,7 +126,7 @@ silkpane/
 - **交付物**：
   - 完整极简无边框壳层（默认零工具栏、Paper 纸白主题、隐藏式大纲/文件树侧栏、`Cmd+K`）。
   - Markdown 即时渲染 / 源码 / 分屏三态、表格编辑、轻量流程图与公式、PDF 导出。
-  - **PDF 极速查看**：macOS PDFKit / WinRT `Windows.Data.Pdf` / Linux Poppler 零 CGO 渲染、120fps GPU 分块缩放、目录大纲、全文搜索高亮、文字复制与护眼暗色 Shader。
+  - **PDF 极速查看**：macOS PDFKit / WinRT `Windows.Data.Pdf` / Linux Poppler 零 CGO 渲染、120fps GPU 分块缩放、目录大纲、全文搜索高亮与文字复制。
   - TXT/LOG GB 级秒开 + 编码自动识别；JSON 源码/折叠树/JSONPath/一键格式化校验；HTML 源码 + 零浏览器纯 Go 原生预览与转 Markdown。
 
 ### Phase 2：Excel / CSV 模块（第 10–17 周）

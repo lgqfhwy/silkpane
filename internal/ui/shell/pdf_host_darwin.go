@@ -134,10 +134,12 @@ const (
 	sArrowCursor
 	sSetCursor
 	sIsHiddenOrHasHiddenAncestor
+	sAppearanceNamed
+	sSetAppearance
 	sCountTotal
 )
 
-const pdfSelList = "alloc|init|retain|release|autorelease|drain|string|initWithBytes:length:encoding:|fileURLWithPath:|initWithURL:|isLocked|unlockWithPassword:|pageCount|pageAtIndex:|indexForPage:|beginFindString:withOptions:|cancelFindString|setDocument:|setDisplayMode:|setDisplaysPageBreaks:|setAutoScales:|autoScales|setScaleFactor:|scaleFactor|setAcceptsDraggedFiles:|zoomIn:|zoomOut:|currentPage|goToPage:|setHighlightedSelections:|setCurrentSelection:|goToSelection:|defaultCenter|mainQueue|addObserverForName:object:queue:usingBlock:|removeObserver:|object|userInfo|objectForKey:|arrayWithCapacity:|addObject:|contentView|subviews|count|objectAtIndex:|isKindOfClass:|isDescendantOf:|acceptsFirstResponder|makeFirstResponder:|firstResponder|window|documentView|enclosingScrollView|bounds|frame|isFlipped|constrainBoundsRect:|scrollToPoint:|reflectScrolledClipView:|hitTest:|areaOfInterestForMouse:|addLocalMonitorForEventsMatchingMask:handler:|removeMonitor:|type|locationInWindow|clickCount|keyCode|modifierFlags|openHandCursor|closedHandCursor|arrowCursor|set|isHiddenOrHasHiddenAncestor"
+const pdfSelList = "alloc|init|retain|release|autorelease|drain|string|initWithBytes:length:encoding:|fileURLWithPath:|initWithURL:|isLocked|unlockWithPassword:|pageCount|pageAtIndex:|indexForPage:|beginFindString:withOptions:|cancelFindString|setDocument:|setDisplayMode:|setDisplaysPageBreaks:|setAutoScales:|autoScales|setScaleFactor:|scaleFactor|setAcceptsDraggedFiles:|zoomIn:|zoomOut:|currentPage|goToPage:|setHighlightedSelections:|setCurrentSelection:|goToSelection:|defaultCenter|mainQueue|addObserverForName:object:queue:usingBlock:|removeObserver:|object|userInfo|objectForKey:|arrayWithCapacity:|addObject:|contentView|subviews|count|objectAtIndex:|isKindOfClass:|isDescendantOf:|acceptsFirstResponder|makeFirstResponder:|firstResponder|window|documentView|enclosingScrollView|bounds|frame|isFlipped|constrainBoundsRect:|scrollToPoint:|reflectScrolledClipView:|hitTest:|areaOfInterestForMouse:|addLocalMonitorForEventsMatchingMask:handler:|removeMonitor:|type|locationInWindow|clickCount|keyCode|modifierFlags|openHandCursor|closedHandCursor|arrowCursor|set|isHiddenOrHasHiddenAncestor|appearanceNamed:|setAppearance:"
 
 var (
 	pdfKitOnce sync.Once
@@ -381,6 +383,9 @@ func (h *pdfHost) ensure(onUpdate func()) bool {
 		v.Send(pdfSels[sSetDisplaysPageBreaks], true)
 		v.Send(pdfSels[sSetAutoScales], true)
 		v.Send(pdfSels[sSetAcceptsDraggedFiles], false)
+		if aqua := objc.ID(objc.GetClass("NSAppearance")).Send(pdfSels[sAppearanceNamed], pdfNSString("NSAppearanceNameAqua")); aqua != 0 {
+			v.Send(pdfSels[sSetAppearance], aqua)
+		}
 		h.view = v
 
 		center := objc.ID(objc.GetClass("NSNotificationCenter")).Send(pdfSels[sDefaultCenter])
