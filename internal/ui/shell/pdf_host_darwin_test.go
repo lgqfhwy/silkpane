@@ -53,6 +53,7 @@ func TestNativePDFDocOpenAndToolbar(t *testing.T) {
 	if !tt.HasText("1 / 1") || tt.HasText("Zoom In") {
 		t.Fatal("expected just the page counter in the title bar")
 	}
+	checkDocumentMenus(t, tt)
 	z0 := doc.PDFZoom
 	chooseTitleAction(t, tt, "Zoom In")
 	if doc.PDFZoom <= z0 {

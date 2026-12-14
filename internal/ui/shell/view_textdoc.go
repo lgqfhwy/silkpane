@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 	"github.com/lgqfhwy/silkpane/internal/core/highlight"
 	"github.com/lgqfhwy/silkpane/internal/theme"
 )
@@ -13,18 +12,6 @@ import (
 type pageScrollKey struct {
 	view string
 	tab  int
-}
-
-func centeredEditor(c *ui.Context, doc *TabDoc, pal theme.Palette) {
-	doc.Editor.FitContent = true
-	scroll := ui.Scroll(c).TrackScroll(&doc.pageScroll).Height(0).Grow(1).FillWidth().AlignItems(ui.Center).Background(pal.PaperBg)
-	scroll.Children(func() {
-		ui.Column(c).FillWidth().MaxWidth(readingWidth+72).Shrink(0).Padding(24, 36, 100, 36).Children(func() {
-			// Keep the blank page below short documents clickable for editing.
-			editor.View(c, doc.Editor).FillWidth().MinHeight(max(0, scroll.Bounds().H-24-100)).
-				AutoFocus(ui.FocusOptions{PreventScroll: true})
-		})
-	})
 }
 
 func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palette) {

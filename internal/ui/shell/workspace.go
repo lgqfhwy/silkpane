@@ -357,6 +357,10 @@ func (a *App) newWorkspaceFile() {
 		a.fileFilter = ""
 		a.refreshFiles()
 		a.openPath(path, true)
+		// This path was just created by New File. Existing empty files still open for reading.
+		if d := a.activeDoc(); d != nil && d.Path == path && d.Kind == KindMarkdown {
+			d.setMarkdownReading(false)
+		}
 		return
 	}
 }
