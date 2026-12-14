@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
 func samplePNG(t *testing.T, w, h int) string {
@@ -263,7 +264,7 @@ func TestMarkdownImagePaths(t *testing.T) {
 			t.Fatal("followed a link outside the workspace")
 		}
 	}
-	if m.destination("![ok](test.jpg) and text") != "" || m.destination("![alt](test.jpg)") != "test.jpg" {
+	if standaloneImage(parser.Parse("![ok](test.jpg) and text"), 1) != "" || standaloneImage(parser.Parse("![alt](test.jpg)"), 1) != "test.jpg" {
 		t.Fatal("wrong standalone image detection")
 	}
 }

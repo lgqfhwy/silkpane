@@ -54,12 +54,15 @@ func TestFileRegressions(t *testing.T) {
 				t.Fatalf("TSV row 2: %q, %q", city, score)
 			}
 		}},
-		"images/bars.svg":     {KindImage, checkPicture},
-		"images/pattern.bmp":  {KindImage, checkPicture},
-		"images/pattern.gif":  {KindImage, checkPicture},
-		"images/pattern.jpg":  {KindImage, checkPicture},
-		"images/pattern.png":  {KindImage, checkPicture},
-		"images/pattern.webp": {KindImage, checkPicture},
+		"images/bars.svg":             {KindImage, checkPicture},
+		"images/pattern.bmp":          {KindImage, checkPicture},
+		"images/pattern.gif":          {KindImage, checkPicture},
+		"images/pattern.jpg":          {KindImage, checkPicture},
+		"images/pattern.png":          {KindImage, checkPicture},
+		"images/pattern.webp":         {KindImage, checkPicture},
+		"markdown/fenced-shell.md":    {KindMarkdown, checkLiveMarkdown},
+		"markdown/code-containers.md": {KindMarkdown, checkLiveMarkdown},
+		"markdown/inline-preview.md":  {KindMarkdown, checkLiveMarkdown},
 		"markdown/outline.md": {KindMarkdown, func(t *testing.T, d *TabDoc) {
 			h := markdown.ExtractOutline(d.Editor.Buffer.String())
 			if len(h) != 2 || h[0].Text != "Field notes" || h[1].Level != 2 || h[1].Text != "Day two" {
