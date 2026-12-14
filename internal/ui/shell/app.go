@@ -635,7 +635,7 @@ func (a *App) View(c *ui.Context) {
 			a.closeTab(a.activeIdx)
 		}
 	case c.Shortcut(ui.Cmd, ui.KeySlash):
-		if doc := a.activeDoc(); doc != nil && doc.Kind == KindMarkdown {
+		if doc := a.activeDoc(); doc.editingMarkdown() {
 			doc.toggleSourceMode()
 		}
 	}
@@ -739,7 +739,11 @@ func (a *App) renderPalette(c *ui.Context) {
 		}
 		return
 	}
-	a.palette.Label, a.palette.Placeholder = "Command Palette", "Type a command or format… (⌘K)"
+	if a.tabsOnly {
+		a.palette.Label, a.palette.Placeholder = "All tabs", "Search open tabs…"
+	} else {
+		a.palette.Label, a.palette.Placeholder = "Command Palette", "Type a command or format…"
+	}
 	if a.palette.Open {
 		items = a.commandItems()
 	} else {
@@ -755,10 +759,10 @@ func (a *App) newTab() {
 }
 
 func (doc *TabDoc) toggleSourceMode() {
-	if doc.MDMode == 1 {
-		doc.MDMode = 0
+	if doc.MDMode == mdSource {
+		doc.MDMode = mdLive
 	} else {
-		doc.MDMode = 1
+		doc.MDMode = mdSource
 	}
 }
 
@@ -785,17 +789,17 @@ func (a *App) documentMenu(m *ui.Menu) {
 	if m.Item("Export PDF…").Shortcut(ui.Cmd|ui.Shift, ui.KeyE).Disabled(!doc.canExport() || doc.LargeText != nil).Chosen() {
 		a.ExportActivePDF()
 	}
-	if doc.Kind == KindMarkdown {
+	if doc.editingMarkdown() {
 		m.Separator()
 		label := "Source Code Mode"
-		if doc.MDMode == 1 {
+		if doc.MDMode == mdSource {
 			label = "Exit Source Code Mode"
 		}
 		if m.Item(label).Shortcut(ui.Cmd, ui.KeySlash).Chosen() {
 			doc.toggleSourceMode()
 		}
 	}
-	a.viewMenu(m, doc)
+	a.viewMenu(m, doc, true)
 	m.Separator()
 	if m.Item("New Tab").Shortcut(ui.Cmd, ui.KeyT).Chosen() {
 		a.newTab()
@@ -895,15 +899,17 @@ func (a *App) commandItems() []command.Item {
 			items = append(items, command.Item{ID: "file.pdf", Title: "Export Vector PDF & Preview", Detail: "Open the PDF after exporting", Keywords: "export pdf print", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyE}})
 		}
 		add := func(id, title string) { items = append(items, command.Item{ID: id, Title: title}) }
-		if d.Kind != KindMarkdown {
+		if d.hasMoreActions() {
 			add("view.more", "More document actions…")
 		}
 		switch d.Kind {
 		case KindMarkdown:
 			add("view.outline", "Show Outline Popover")
 			add("view.count", "Word Count")
-			add("view.focus", "Toggle paragraph focus")
-			add("view.mdmode", "Cycle Markdown View (Live / Source / Split)")
+			if d.MDMode != mdReading {
+				add("view.focus", "Toggle paragraph focus")
+				add("view.mdmode", "Cycle Markdown View (Live / Source / Split)")
+			}
 			add("conv.md2docx", "Convert Markdown → Word (.docx)")
 			add("conv.md2pptx", "Convert Markdown → PowerPoint (.pptx)")
 		case KindWord, KindPPT, KindExcel:
@@ -996,12 +1002,12 @@ func (a *App) runCommand(c *ui.Context, id string) {
 	case "view.sidebar.search":
 		a.ToggleFileSearch()
 	case "view.focus":
-		if doc := a.activeDoc(); doc != nil {
+		if doc := a.activeDoc(); doc.editingMarkdown() {
 			doc.FocusMode = !doc.FocusMode
 		}
 	case "view.mdmode":
-		if doc := a.activeDoc(); doc != nil && doc.Kind == KindMarkdown {
-			doc.MDMode = (doc.MDMode + 1) % 3
+		if doc := a.activeDoc(); doc.editingMarkdown() {
+			doc.MDMode = (doc.MDMode + 1) % (mdSplit + 1)
 		}
 	case "conv.md2docx":
 		if doc := a.activeDoc(); doc != nil && doc.Kind == KindMarkdown && doc.Editor != nil {

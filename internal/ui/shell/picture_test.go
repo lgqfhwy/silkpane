@@ -80,6 +80,7 @@ func TestPictureViewer(t *testing.T) {
 	tt.SetScale(2)
 	awaitSidebar(t, tt, func() bool { return v.src != nil })
 	tt.Frame()
+	checkDocumentMenus(t, tt)
 	if v.w != 980 || v.h != 700 || !v.fit || v.zoom >= 1 || v.zoom == 0 || v.areaW < 780 {
 		t.Fatalf("wrong initial geometry %+v", v)
 	}
@@ -199,6 +200,13 @@ func TestMarkdownImagePreview(t *testing.T) {
 	d := a.activeDoc()
 	tt := ui.NewTester(a.View, 850, 620)
 	awaitSidebar(t, tt, func() bool { _, ok := tt.Find("Open Rose (1).png"); return ok })
+	sidebarClick(t, tt, "Open Rose (1).png")
+	if a.activeDoc().Path != img || d.MDMode != mdReading || dirty(d) {
+		t.Fatal("reader did not open the image independently")
+	}
+	a.CloseActiveTab()
+	awaitSidebar(t, tt, func() bool { _, ok := tt.Find("Open Rose (1).png"); return ok })
+	sidebarClick(t, tt, "Edit Markdown")
 	if len(d.Editor.Blocks()) != 2 {
 		t.Fatalf("expected two rendered images, got %d blocks", len(d.Editor.Blocks()))
 	}

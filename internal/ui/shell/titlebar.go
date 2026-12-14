@@ -45,6 +45,9 @@ func (a *App) renderTitleBar(c *ui.Context, d *TabDoc, p theme.Palette, height, 
 		const padding = titleWing + 12
 		const minName = 96
 		edge := right + 2*titleButton + titleGap
+		if d.Kind == KindMarkdown {
+			edge += titleButton + titleGap
+		}
 		// Markdown has no More menu to hold a collapsed sidebar toggle.
 		sidebar := d.Kind == KindMarkdown || a.paneWidth/2-edge >= padding+minName/2
 		if !sidebar {
@@ -62,11 +65,15 @@ func (a *App) renderTitleBar(c *ui.Context, d *TabDoc, p theme.Palette, height, 
 		}
 		bounds := ui.Rect{X: center - width/2, W: width, H: height}
 		a.titleName(c, d, p, name, bounds, room)
-		if reveal {
+		if reveal || d.Kind == KindMarkdown {
+			if !reveal {
+				// The view switch stays in the same spot when the other controls fade out.
+				right += 2 * (titleButton + titleGap)
+			}
 			actions := ui.Row(c.Key("title-accessories")).Absolute().Right(right).Top(0).Bottom(0).AlignItems(ui.Center).Gap(titleGap)
 			actions.Transition(ui.ElementTransition{Duration: 90 * time.Millisecond, Colors: true, Enter: &ui.Motion{}})
 			actions.Children(func() {
-				a.titleActions(c, d, p, shortcut, sidebar)
+				a.titleActions(c, d, p, shortcut && reveal, sidebar, reveal)
 			})
 		}
 	})
@@ -121,8 +128,8 @@ func (a *App) sidebarToggle(c *ui.Context, p theme.Palette) ui.Element {
 	return b
 }
 
-func (a *App) titleActions(c *ui.Context, d *TabDoc, p theme.Palette, shortcut, sidebar bool) {
-	countVisible := shortcut && d.Kind == KindMarkdown && d.MDMode != 1
+func (a *App) titleActions(c *ui.Context, d *TabDoc, p theme.Palette, shortcut, sidebar, reveal bool) {
+	countVisible := shortcut && d.Kind == KindMarkdown && d.MDMode != mdSource
 	var count ui.Element
 	if countVisible {
 		d.updateWordCount()
@@ -140,11 +147,28 @@ func (a *App) titleActions(c *ui.Context, d *TabDoc, p theme.Palette, shortcut, 
 
 	var dots ui.Element
 	if d.Kind == KindMarkdown {
+		label, icon := "Reading view", iconBook
+		if d.MDMode == mdReading {
+			label, icon = "Edit Markdown", iconPencil
+		}
+		mode := chromeButton(c.Key("markdown-view"), p, label).Width(titleButton).KeepFocus()
+		mode.Children(func() { sidebarIcon(c, icon, p.TextMuted) })
+		if mode.Clicked() {
+			a.outlinePopoverOpen, a.wordCountOpen = false, false
+			d.toggleMarkdownReading()
+			c.Invalidate()
+		}
+		if !reveal {
+			return
+		}
 		dots = chromeButton(c.Key("title-outline"), p, "Outline").Width(titleButton).KeepFocus().HasPopup(ui.PopupTree)
 		if dots.Clicked() {
 			a.outlinePopoverOpen, a.wordCountOpen = !a.outlinePopoverOpen, false
 		}
 		dots.Expanded(a.outlinePopoverOpen)
+	} else if sidebar && !d.hasMoreActions() {
+		a.sidebarToggle(c, p)
+		return
 	} else {
 		dots = chromeButton(c.Key("title-more"), p, "More").Width(titleButton).KeepFocus()
 		dots.PopoverMenuButton(func(m *ui.Menu) {
@@ -168,7 +192,7 @@ func (a *App) titleShortcut(c *ui.Context, d *TabDoc, p theme.Palette) {
 	switch d.Kind {
 	case KindMarkdown:
 		if accessoryText(c, p, "Exit Source Code Mode (⌘/)", "Live").Label("Exit Source Code Mode").Clicked() {
-			d.MDMode = 0
+			d.MDMode = mdLive
 		}
 	case KindWord, KindExcel:
 		label := d.toolLabel()

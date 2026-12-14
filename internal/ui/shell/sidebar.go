@@ -420,6 +420,10 @@ func (a *App) navigate(d *TabDoc, i int) {
 			d.PDFScroll.Y = d.pageOffsets[i] - 12
 		}
 	default:
+		if d.Kind == KindMarkdown && d.MDMode == mdReading {
+			d.revealMarkdownLine(i)
+			break
+		}
 		d.Editor.GoTo(editor.Pos{Line: i})
 		first, last := d.Editor.VisibleLines()
 		if d.Editor.FitContent && (i <= first || i >= last) {

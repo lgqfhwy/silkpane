@@ -1221,7 +1221,8 @@ func TestDocumentChromeByFormat(t *testing.T) {
 			if _, ok := tt.Find("Word Count"); ok != wantCount {
 				t.Fatalf("Word Count visible=%v for %s", ok, kind.Badge())
 			}
-			if _, more := tt.Find("More"); more == calm {
+			// The empty PDF fixture has no document actions until it loads.
+			if _, more := tt.Find("More"); more != (!calm && kind != shell.KindPDF) {
 				t.Fatalf("More visible=%v for %s", more, kind.Badge())
 			}
 			if _, outline := tt.Find("Outline"); outline != calm {
@@ -1461,12 +1462,13 @@ func TestDocumentTitleProxyAndMenu(t *testing.T) {
 	if inkCount(chevron, tt.Image()) == 0 || chromeBounds(t, tt, "Document actions") != title {
 		t.Fatal("title hover failed to reveal chevron in place")
 	}
+	clickCodeControl(t, tt, "Edit Markdown")
 	clickCodeControl(t, tt, "Document actions")
 	tt.Move(880, 480)
 	if inkCount(chevron, tt.Image()) == 0 {
 		t.Fatal("chevron disappeared from open menu")
 	}
-	want := []string{"Reveal in Finder", "-", "Save", "Save As…", "Export PDF…", "-", "Source Code Mode", "-", "Document Navigation", "Command Palette…", "-", "New Tab", "Close Tab"}
+	want := []string{"Reveal in Finder", "-", "Save", "Save As…", "Export PDF…", "-", "Source Code Mode", "-", "Document Navigation", "-", "New Tab", "Close Tab"}
 	if got := tt.Menu(); !slices.Equal(got, want) {
 		t.Fatalf("title menu %v", got)
 	}
