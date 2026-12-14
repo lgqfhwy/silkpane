@@ -351,12 +351,24 @@ func (d *TabDoc) paintGrid(p *ui.Painter, vis ui.Rect, x, y gridAxis, pal theme.
 				}
 				d.drawLabel(p, b, label, align, color)
 			}
+			// Filter once per pane, including merges whose anchor is offscreen.
+			var visible []excel.MergeRange
+			for _, m := range s.Merges {
+				if m.R2 >= rows.from && m.R1 < rows.to && m.C2 >= cols.from && m.C1 < cols.to {
+					visible = append(visible, m)
+				}
+			}
 			p.Clip(clip, 0, func() {
 				for r := rows.from; r < min(rows.to, s.UsedRows()); r++ {
+				cells:
 					for c := cols.from; c < min(cols.to, s.UsedCols()); c++ {
-						if _, merged := wb.FindMerge(si, r, c); !merged {
-							drawCell(r, c, box(r, c, r, c))
+						for _, m := range visible {
+							if r >= m.R1 && r <= m.R2 && c >= m.C1 && c <= m.C2 {
+								c = m.C2
+								continue cells
+							}
 						}
+						drawCell(r, c, box(r, c, r, c))
 					}
 				}
 				for r := rows.from; r < rows.to; r++ {
@@ -367,10 +379,7 @@ func (d *TabDoc) paintGrid(p *ui.Painter, vis ui.Rect, x, y gridAxis, pal theme.
 					v := cols.origin + x.pos[c+1]
 					p.Line(v, rows.lo, v, rows.hi, 1, pal.GridLine)
 				}
-				for _, m := range s.Merges {
-					if m.R2 < rows.from || m.R1 >= rows.to || m.C2 < cols.from || m.C1 >= cols.to {
-						continue
-					}
+				for _, m := range visible {
 					b := box(m.R1, m.C1, m.R2, m.C2)
 					p.Fill(b, pal.PaperBg, 0)
 					drawCell(m.R1, m.C1, b)

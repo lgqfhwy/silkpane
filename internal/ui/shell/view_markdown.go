@@ -49,9 +49,6 @@ func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) 
 		st.Theme = typoraEditorTheme(c.Theme(), pal)
 
 		preview := markdownLivePreview(st, pal, a.markdownImages(doc), a.OpenPath)
-		st.SetReplacements(preview.replacements)
-		st.SetBlocks(preview.blocks)
-		st.SetLineStyles(preview.styles)
 		st.LineBackgrounds = preview.backgrounds
 		st.TextBackgrounds = preview.inlineCode
 		if doc.FocusMode {
@@ -75,6 +72,9 @@ func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) 
 		st.LineBackgrounds = nil
 		st.TextBackgrounds = nil
 
+		if m := doc.mdImages; m != nil {
+			m.live = nil
+		}
 		st.SetReplacements(nil)
 		st.SetBlocks(nil)
 		st.SetLineStyles(nil)

@@ -2,11 +2,41 @@ package shell
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/egoist/mygo/ui"
 
 	"github.com/lgqfhwy/silkpane/internal/theme"
 )
+
+// The bitmap viewer needs page geometry for scrolling and outline jumps.
+// A document has fixed page sizes, so only zoom or unlocking changes it.
+type pdfPageLayout struct {
+	zoom                  float64
+	tops, widths, heights []float32
+	width, height         float32
+}
+
+func (p *pdfPageLayout) update(n int, zoom float64, size func(int) (float64, float64)) {
+	if p.zoom == zoom && len(p.tops) == n {
+		return
+	}
+	if len(p.tops) != n {
+		p.tops, p.widths, p.heights = make([]float32, n), make([]float32, n), make([]float32, n)
+	}
+	p.zoom, p.width, p.height = zoom, 0, 28
+	for i := range n {
+		w, h := size(i)
+		p.tops[i], p.widths[i], p.heights[i] = p.height, float32(w*zoom), float32(h*zoom)
+		p.width = max(p.width, p.widths[i])
+		p.height += p.heights[i] + 20
+	}
+	p.height += 28
+}
+
+func (p *pdfPageLayout) first(y float32) int {
+	return sort.Search(len(p.tops), func(i int) bool { return p.tops[i]+p.heights[i] >= y })
+}
 
 // renderPDFView renders PDFs using the macOS native PDFView host (zoom, pinch,
 // async search, native text selection & copy) on desktop macOS, and falls back

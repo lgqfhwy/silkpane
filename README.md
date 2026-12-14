@@ -38,7 +38,7 @@
 
 | 性能 / 体验维度 | 传统重型套件 (MS Office / LibreOffice) | Electron / Web 套件 (OnlyOffice / Typora 等) | **Silkpane (MyGo 原生 GPU + 极限瘦身架构)** |
 | :--- | :--- | :--- | :--- |
-| **核心可执行文件体积** | 800 MB ~ 4 GB | 150 MB ~ 500 MB | **< 12–15 MB**（压缩发布包 **< 8–10 MB**，零外部运行时） |
+| **核心可执行文件体积** | 800 MB ~ 4 GB | 150 MB ~ 500 MB | **单文件 < 20 MB**（[六平台实测](docs/03-performance-roadmap-and-risks.md)） |
 | **冷启动到首帧（TTFF）** | 1.5 s ~ 4.0 s | 0.8 s ~ 5.0 s | **< 50–80 ms**（按需懒初始化，点击即开零闪屏） |
 | **空载 / 常规文档内存** | 200 MB ~ 600 MB | 150 MB ~ 800 MB+ | **空载 < 20 MB，常规文档 20–50 MB** |
 | **静默空闲 CPU 占用** | 1% ~ 5% | 1% ~ 8% | **0.0%**（MyGo 帧休眠 + 零后台常驻进程） |
@@ -107,8 +107,8 @@ flowchart TB
    - **Word / Excel / PPT / Markdown / PDF 查看 / Code** 六大引擎模块深度技术方案
    - **开源组件清单与架构映射总表**（含全部仓库链接、协议与包体积影响评估）
 
-3. **[03-performance-roadmap-and-risks.md](docs/03-performance-roadmap-and-risks.md)** — **极致性能与极限包体工程、目录结构与落地路线图**
-   - 冷启动 `< 80 ms`、单二进制 `< 15 MB`、空载 `< 20 MB` 的硬核优化与瘦身工程规范（含 `Chroma` 体积陷阱规避、SWAR/SIMD 扫描、零分配热路径）
+3. **[03-performance-roadmap-and-risks.md](docs/03-performance-roadmap-and-risks.md)** — **性能、单文件体积与研发路线图**
+   - 20 MB 单文件预算、六平台构建对照、默认内联与 PGO 实验、Markdown 帧耗时和 Office 文件读写优化
    - Go Monorepo 目录结构、分阶段研发路线图（Phase 0 → v1.0）与风险应对矩阵
 
 4. **[04-opensource-components.md](docs/04-opensource-components.md)** — **开源组件清单与源码调研导航**
@@ -123,7 +123,7 @@ flowchart TB
 ## 快速编译与运行（已全部开发完成）
 
 ```bash
-# 1. 编译极致瘦身生产单二进制（CGO_ENABLED=0，已实测 macOS 14 MB / gzip 5.8 MB）
+# 1. 按当前 Makefile 编译单个可执行文件（CGO_ENABLED=0）
 make build
 
 # 2. 启动应用（支持双击关联文件、拖放文件或命令行传参）
@@ -150,10 +150,10 @@ make cross
 
 | 实测项 | 实测结果 | 说明 |
 | :--- | :--- | :--- |
-| **macOS 单二进制体积** | **14 MB**（gzip 发布包 **5.8 MB**） | 通过 `-dumpdep` 揪出 `excelize` 间接依赖 `go-deepcopy` 的反射 DCE 阻断后，改用统一 `ooxml` 无损流式编解码直降 **6 MB** |
-| **Linux / Windows 交叉编译体积** | **15 MB** / **16 MB** | 在 macOS 零 CGO 一键交叉编译通过 |
-| **Excel 虚拟网格 UI 单帧耗时** | **0.11 ms / frame** | 1180×780 窗口，相当于 8,800+ FPS CPU 预算（120Hz 预算的 1.3%） |
-| **Markdown Typora 实时视图单帧** | **0.35 ms / frame** | 隐藏语法符号 + 交互复选框 + 内联表格 |
-| **64 位 SWAR 换行扫描吞吐** | **6.90 GB/s** | 10 MB 仅 1.5 ms（1 GB 超大 TXT/日志约 150 ms 建完索引） |
-| **Excel 10 万行（20 万单元格）装入** | **13.3 ms** | 稀疏 256×16 无指针数值瓦片 + 字符串驻留池 |
+| **单文件体积** | **14.88–17.01 MB** | 六个目标均小于 20,000,000 字节，最大为 macOS amd64 的 17,008,960 字节 |
+| **Excel 示例无头重绘** | **0.084 ms / 次** | 1180×780 测试窗口，未计入实际滚动和上屏 |
+| **Markdown 示例无头重绘** | **0.180 ms / 次** | 连续输入与阅读滚动另见[性能路线图](docs/03-performance-roadmap-and-risks.md) |
+| **64 位 SWAR 换行扫描吞吐** | **7.21 GB/s** | 15 万行、10.5 MB 的内存样本，未计入文件读取 |
+| **Excel 10 万行（20 万单元格）内存建表** | **9.18 ms** | 此基准不含 XLSX 文件解析和首屏布局 |
+| **XLSX 打开 / 修改一格保存** | **202.07 / 53.11 ms** | 10 万行 × 2 列合成样本，3 次同步操作的中位数，首屏布局另计 |
 | **macOS 原生 CoreGraphics PDF 渲染** | **0 MB 包体增量，40 ms** | 零 CGO `purego` 直调系统 `CGPDFDocument`，已通过像素级真实渲染验证 |

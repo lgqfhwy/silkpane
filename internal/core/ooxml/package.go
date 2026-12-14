@@ -2,8 +2,7 @@
 // ZIP container for .docx, .xlsx, and .pptx files using only the Go standard library.
 //
 // Untouched parts (embedded media, SmartArt, comments, custom XML, macros, themes)
-// are copied raw from the source ZIP without decompression or recompression,
-// achieving both <20ms saves and 100% preservation of unsupported OOXML features.
+// are copied raw from the source ZIP without decompression or recompression.
 package ooxml
 
 import (
@@ -19,10 +18,10 @@ import (
 
 // Package represents an open OOXML OPC container with copy-on-write part overlays.
 type Package struct {
-	rawZip   []byte            // original ZIP bytes for zero-recompression copy (nil for new files)
-	overlays map[string][]byte // modified or added parts
-	deleted  map[string]bool   // removed parts
-	order    []string          // deterministic part order from original archive
+	files    map[string]*zip.File // immutable directory shared by forks
+	overlays map[string][]byte    // modified or added parts
+	deleted  map[string]bool      // removed parts
+	order    []*zip.File          // deterministic part order from original archive
 }
 
 // NewPackage creates an empty in-memory OOXML package.
@@ -48,15 +47,19 @@ func OpenBytes(data []byte) (*Package, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ooxml: invalid zip container: %w", err)
 	}
-	order := make([]string, 0, len(zr.File))
+	// Keep every entry in archive order for lossless copies. As before,
+	// a lookup of a duplicate name returns the first entry.
+	files := make(map[string]*zip.File, len(zr.File))
 	for _, f := range zr.File {
-		order = append(order, f.Name)
+		if files[f.Name] == nil {
+			files[f.Name] = f
+		}
 	}
 	return &Package{
-		rawZip:   data,
+		files:    files,
 		overlays: make(map[string][]byte),
 		deleted:  make(map[string]bool),
-		order:    order,
+		order:    zr.File,
 	}, nil
 }
 
@@ -77,27 +80,19 @@ func (p *Package) ReadPartLimit(name string, limit uint64) ([]byte, error) {
 		}
 		return b, nil
 	}
-	if len(p.rawZip) == 0 {
+	f := p.files[name]
+	if f == nil {
 		return nil, os.ErrNotExist
 	}
-	zr, err := zip.NewReader(bytes.NewReader(p.rawZip), int64(len(p.rawZip)))
+	if f.UncompressedSize64 > limit {
+		return nil, fmt.Errorf("part exceeds %d bytes", limit)
+	}
+	rc, err := f.Open()
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range zr.File {
-		if f.Name == name {
-			if f.UncompressedSize64 > limit {
-				return nil, fmt.Errorf("part exceeds %d bytes", limit)
-			}
-			rc, err := f.Open()
-			if err != nil {
-				return nil, err
-			}
-			defer rc.Close()
-			return io.ReadAll(rc)
-		}
-	}
-	return nil, os.ErrNotExist
+	defer rc.Close()
+	return io.ReadAll(rc)
 }
 
 // HasPart reports whether a part exists in the package.
@@ -108,27 +103,21 @@ func (p *Package) HasPart(name string) bool {
 	if _, ok := p.overlays[name]; ok {
 		return true
 	}
-	for _, n := range p.order {
-		if n == name {
-			return true
-		}
-	}
-	return false
+	return p.files[name] != nil
 }
 
 // ListParts returns all live part names in the package.
 func (p *Package) ListParts() []string {
-	seen := make(map[string]bool, len(p.order)+len(p.overlays))
 	out := make([]string, 0, len(p.order)+len(p.overlays))
-	for _, name := range p.order {
+	for _, f := range p.order {
+		name := f.Name
 		if !p.deleted[name] {
-			seen[name] = true
 			out = append(out, name)
 		}
 	}
 	extra := make([]string, 0, len(p.overlays))
 	for name := range p.overlays {
-		if !seen[name] && !p.deleted[name] {
+		if p.files[name] == nil && !p.deleted[name] {
 			extra = append(extra, name)
 		}
 	}
@@ -156,37 +145,29 @@ func (p *Package) Bytes() ([]byte, error) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 
-	written := make(map[string]bool)
-	if len(p.rawZip) > 0 {
-		zr, err := zip.NewReader(bytes.NewReader(p.rawZip), int64(len(p.rawZip)))
-		if err != nil {
-			return nil, err
+	for _, f := range p.order {
+		if p.deleted[f.Name] {
+			continue
 		}
-		for _, f := range zr.File {
-			if p.deleted[f.Name] {
-				continue
+		if data, modified := p.overlays[f.Name]; modified {
+			w, err := zw.Create(f.Name)
+			if err != nil {
+				return nil, err
 			}
-			if data, modified := p.overlays[f.Name]; modified {
-				w, err := zw.Create(f.Name)
-				if err != nil {
-					return nil, err
-				}
-				if _, err := w.Write(data); err != nil {
-					return nil, err
-				}
-			} else {
-				// Zero-recompression lossless copy of untouched OPC parts!
-				if err := zw.Copy(f); err != nil {
-					return nil, err
-				}
+			if _, err := w.Write(data); err != nil {
+				return nil, err
 			}
-			written[f.Name] = true
+		} else {
+			// Zero-recompression lossless copy of untouched OPC parts!
+			if err := zw.Copy(f); err != nil {
+				return nil, err
+			}
 		}
 	}
 
 	extra := make([]string, 0, len(p.overlays))
 	for name := range p.overlays {
-		if !written[name] && !p.deleted[name] {
+		if p.files[name] == nil && !p.deleted[name] {
 			extra = append(extra, name)
 		}
 	}
@@ -219,7 +200,7 @@ func (p *Package) Save(path string) error {
 // Fork creates an independent staging area sharing the immutable original ZIP and part data.
 func (p *Package) Fork() *Package {
 	q := NewPackage()
-	q.rawZip, q.order = p.rawZip, p.order
+	q.files, q.order = p.files, p.order
 	for k, v := range p.overlays {
 		q.overlays[k] = v
 	}

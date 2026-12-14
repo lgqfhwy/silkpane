@@ -24,6 +24,7 @@ func closeFallbackPDF(doc *TabDoc) {
 	if doc.PDFDoc != nil {
 		_ = doc.PDFDoc.Close()
 		doc.PDFDoc = nil
+		doc.pdfLayout = pdfPageLayout{}
 	}
 }
 
@@ -63,38 +64,22 @@ func (a *App) renderPDFBitmapCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 		return
 	}
 	nPages := pd.PageCount()
-	const pageGap float32 = 20
-
-	pageY := make([]float32, nPages)
-	pageW := make([]float32, nPages)
-	pageH := make([]float32, nPages)
-	curY := float32(28)
-	maxPageW := float32(0)
-	for i := 0; i < nPages; i++ {
+	pages := &doc.pdfLayout
+	pages.update(nPages, doc.PDFZoom, func(i int) (float64, float64) {
 		sz := pd.PageSize(i)
-		w := float32(sz.Width * doc.PDFZoom)
-		h := float32(sz.Height * doc.PDFZoom)
-		pageY[i] = curY
-		pageW[i] = w
-		pageH[i] = h
-		if w > maxPageW {
-			maxPageW = w
-		}
-		curY += h + pageGap
-	}
-	doc.pageOffsets = pageY
-	totalH := curY + 28
+		return sz.Width, sz.Height
+	})
 
 	ui.ScrollBoth(c.Key("pdf-scroll")).TrackScroll(&doc.PDFScroll).Grow(1).FillWidth().Children(func() {
-		ui.Box(c.Key("pdf-canvas")).FillWidth().MinWidth(maxPageW + 48).Height(totalH).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box(c.Key("pdf-canvas")).FillWidth().MinWidth(pages.width + 48).Height(pages.height).Draw(func(p *ui.Painter, r ui.Rect) {
 			vis := p.Visible()
 			renderScale := doc.PDFZoom * float64(max(1, p.Scale()))
-			for i := 0; i < nPages; i++ {
-				py := r.Y + pageY[i]
-				ph := pageH[i]
-				pw := pageW[i]
-				if py+ph < vis.Y-200 || py > vis.Y+vis.H+200 {
-					continue
+			for i := pages.first(vis.Y - 200 - r.Y); i < nPages; i++ {
+				py := r.Y + pages.tops[i]
+				ph := pages.heights[i]
+				pw := pages.widths[i]
+				if py > vis.Y+vis.H+200 {
+					break
 				}
 				if py <= vis.Y+vis.H/3 && py+ph >= vis.Y {
 					doc.PDFCurPage = i

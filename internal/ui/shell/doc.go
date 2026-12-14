@@ -138,6 +138,7 @@ type TabDoc struct {
 	FindQuery       string
 	FindHits        []int
 	lastSearch      string
+	lineSearch      *lineSearch
 	jumpToLine      bool
 
 	// Code view state
@@ -182,7 +183,7 @@ type TabDoc struct {
 	SlideImages              map[string]*ui.Bitmap
 
 	// PDF state
-	pageOffsets  []float32
+	pdfLayout    pdfPageLayout
 	PDFDoc       fallbackPDFHandle
 	PDFNative    *nativePDFDoc
 	PDFZoom      float64
@@ -234,6 +235,7 @@ func (d *TabDoc) Close() {
 	d.releaseImages()
 	d.picture = nil
 	if d.LargeText != nil {
+		d.cancelLineSearch()
 		_ = d.LargeText.Close()
 		d.LargeText = nil
 	}
@@ -288,7 +290,7 @@ func (d *TabDoc) initText(text string) {
 	}
 	if d.Kind == KindMarkdown {
 		d.Editor.SoftWrap = true
-		d.Editor.Buffer.SetLanguage(editor.LanguageForText(d.filename(), text))
+		d.Editor.Buffer.SetLanguage(markdownLanguage(editor.LanguageForText(d.filename(), text)))
 		return
 	}
 	d.Editor.Label = "Source code"
@@ -407,10 +409,16 @@ func openDocument(id int, path string, onPDFReady func(), useNativePDF bool) (*T
 		doc.Deck = dk
 
 	case KindPDF:
-		if useNativePDF && supportsNativePDFHost {
-			if nd, err := openNativePDFDoc(path); err == nil && nd != nil {
+		// A PDFKit-only build can read metadata before a window exists.
+		// Attaching its native surface still requires a window.
+		if supportsNativePDFHost && (useNativePDF || nativePDFOnly) {
+			nd, err := openNativePDFDoc(path)
+			if err == nil && nd != nil {
 				doc.PDFNative = nd
 				break
+			}
+			if nativePDFOnly && err != nil {
+				return nil, err
 			}
 		}
 		if err := openFallbackPDF(doc, path, onPDFReady); err != nil {
@@ -644,11 +652,11 @@ Move your cursor into formatted text or a code block to edit its Markdown. Move 
 - [x] **0 MB** OS-native PDF viewing (CoreGraphics / WinRT / Poppler)
 - [ ] Use the pencil to edit and the book to return to reading
 
-## Benchmark Comparison
+## Performance Targets
 
 | Engine | Cold Start | Idle CPU | Binary Size |
 | --- | --- | --- | --- |
-| Silkpane (MyGo Native) | < 80 ms | 0.0% | < 15 MB |
+| Silkpane (MyGo Native) | < 80 ms | 0.0% | < 20 MB |
 | Electron Office Suites | 3.0–5.0 s | 2–8% | 300+ MB |
 | Legacy C++ Suites | 1.5–4.0 s | 1–5% | 1+ GB |
 

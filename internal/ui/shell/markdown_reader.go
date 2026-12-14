@@ -2,6 +2,7 @@ package shell
 
 import (
 	"sort"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -18,10 +19,12 @@ type markdownBlockPosition struct {
 }
 
 type markdownPosition struct {
-	blocks  []markdownBlockPosition
-	origin  float32
-	restore bool
-	y, maxY float32
+	blocks        []markdownBlockPosition
+	origin        float32
+	width, height float32
+	windowed      bool
+	restore       bool
+	y, maxY       float32
 }
 
 func (d *TabDoc) setMarkdownReading(reading bool) {
@@ -51,7 +54,14 @@ func centeredMarkdown(c *ui.Context, d *TabDoc, pal theme.Palette, content func(
 	viewport := scroll.Bounds()
 	scroll.Children(func() {
 		col := ui.Column(c).FillWidth().MaxWidth(readingWidth+72).Shrink(0).Padding(24, 36, 100, 36)
-		d.mdPosition.origin = col.Bounds().Y
+		bounds := col.Bounds()
+		pos := &d.mdPosition
+		pos.origin = bounds.Y
+		// Selection and copying need the entire native text tree. Only
+		// substitute previously measured blocks while the reader is unfocused.
+		pos.windowed = d.MDMode == mdReading && !col.FocusWithin() && !pos.restore &&
+			bounds.W > 0 && pos.width == bounds.W && viewport.H > 0 && d.mdImages != nil && d.mdImages.version == d.Editor.Buffer.Version()
+		pos.width, pos.height = bounds.W, viewport.H
 		col.Children(func() { content(c, max(0, viewport.H-24-100)) })
 	})
 	// Bounds and scroll extents describe the last committed layout. Wait for
@@ -92,20 +102,48 @@ func (a *App) renderedMarkdown(c *ui.Context, d *TabDoc) ui.Element {
 
 // MyGo supplies the source offsets to its block hook. An absolute marker
 // measures the block without changing wrapping, selection or pointer input.
-func (d *TabDoc) markReaderBlock(c *ui.Context, md *parser.Document, i int) {
+func (d *TabDoc) markReaderBlock(c *ui.Context, md *parser.Document, i int) bool {
 	b := md.Block(i)
 	if b.Parent != 0 && b.Kind != parser.Heading {
-		return
+		return false
 	}
-	mark := ui.Box(c).Absolute().Top(0).Bottom(0).Left(-9).Width(3).IgnoreInput(true)
+	mark := ui.Box(c).IgnoreInput(true)
 	p := &d.mdPosition
-	top := mark.Bounds().Y - p.origin - 24
+	rect := mark.Bounds()
+	top := rect.Y - p.origin - 24
 	p.blocks = append(p.blocks, markdownBlockPosition{b.Start, top})
+	// Leave a viewport of overscan on each side and keep the same
+	// block in the flow. Unknown heights and media are always laid out.
+	if p.windowed && md.Len() > 300 && b.Parent == 0 && rect.H > 0 &&
+		(top+rect.H < d.pageScroll.Y-p.height || top > d.pageScroll.Y+2*p.height) &&
+		canDeferMarkdownBlock(md, i) {
+		mark.Height(rect.H).Shrink(0)
+		return true
+	}
+	mark.Absolute().Top(0).Bottom(0).Left(-9).Width(3)
 	if d.findOpen && d.matchCount > 0 {
 		if offset := d.Editor.Cursor(); offset >= b.Start && offset < b.End {
 			mark.Background(c.Theme().Accent).Radius(1.5)
 		}
 	}
+	return false
+}
+
+// Keep nested headings, asynchronous media and footnotes in the tree.
+func canDeferMarkdownBlock(md *parser.Document, i int) bool {
+	b := md.Block(i)
+	switch b.Kind {
+	case parser.CodeBlock:
+		return true
+	case parser.Heading, parser.Paragraph, parser.List:
+		for j := i + 1; j < b.Next; j++ {
+			if md.Block(j).Kind == parser.Heading {
+				return false
+			}
+		}
+		return !strings.ContainsAny(md.Source()[b.Start:b.End], "!^")
+	}
+	return false
 }
 
 // Use the rendered block containing the top of the viewport as the anchor.

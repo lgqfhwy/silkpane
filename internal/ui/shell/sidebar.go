@@ -373,14 +373,17 @@ func (d *TabDoc) outlineHeadings() []mdeng.Heading {
 			add(i, 1, fmt.Sprintf("Page %d", i+1))
 		}
 	case KindCode:
-		for i := range d.Editor.Buffer.LineCount() {
-			line := strings.TrimSpace(d.Editor.Buffer.Line(i))
+		// A sequential scan avoids a rope lookup and a copy for every line.
+		i := 0
+		for raw := range strings.SplitSeq(d.Editor.Buffer.String(), "\n") {
+			line := strings.TrimSpace(raw)
 			for _, prefix := range []string{"func ", "type ", "class ", "function ", "def ", "fn ", "struct ", "interface ", "export function ", "async def "} {
 				if strings.HasPrefix(line, prefix) {
-					add(i, 1, strings.TrimSuffix(line, "{"))
+					add(i, 1, strings.Clone(strings.TrimSuffix(line, "{")))
 					break
 				}
 			}
+			i++
 		}
 	}
 	return d.headings
@@ -416,8 +419,8 @@ func (a *App) navigate(d *TabDoc, i int) {
 	case KindPDF:
 		if d.PDFNative != nil {
 			a.pdfHost.goPage(i)
-		} else if i < len(d.pageOffsets) {
-			d.PDFScroll.Y = d.pageOffsets[i] - 12
+		} else if i < len(d.pdfLayout.tops) {
+			d.PDFScroll.Y = d.pdfLayout.tops[i] - 12
 		}
 	default:
 		if d.Kind == KindMarkdown && d.MDMode == mdReading {

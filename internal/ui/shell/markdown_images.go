@@ -33,7 +33,7 @@ type markdownImages struct {
 	pixels    int64
 	version   uint64
 	source    string
-	live      *parser.Document
+	live      *liveMarkdown
 	preview   *markdownVideo
 }
 
@@ -58,8 +58,8 @@ func (a *App) markdownImages(d *TabDoc) *markdownImages {
 			m.options.LoadImage = m.load
 		}
 		m.options.Block = func(c *ui.Context, md *parser.Document, i int) bool {
-			if d.MDMode == mdReading {
-				d.markReaderBlock(c, md, i)
+			if d.MDMode == mdReading && d.markReaderBlock(c, md, i) {
+				return true
 			}
 			dest := standaloneImage(md, i)
 			if rel := m.videoPath(dest); rel != "" {
@@ -85,6 +85,9 @@ func (a *App) markdownImages(d *TabDoc) *markdownImages {
 	if v := d.Editor.Buffer.Version(); v != m.version {
 		m.stopVideo()
 		m.source = ""
+		if m.live != nil {
+			m.live.selections = nil
+		}
 		m.version = v
 	}
 	return m

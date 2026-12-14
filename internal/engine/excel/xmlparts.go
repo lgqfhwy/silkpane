@@ -14,12 +14,14 @@ import (
 // Skip walks over large sheetData blocks without constructing a worksheet DOM.
 type xmlPart struct {
 	xml.StartElement
-	raw []byte
+	raw     []byte
+	leading []byte // preserve comments and whitespace even when replacing the element
 }
 
 func parts(raw []byte) (head, tail string, children []xmlPart) {
 	d := xml.NewDecoder(bytes.NewReader(raw))
 	opened := false
+	var previous int64
 	for {
 		start := d.InputOffset()
 		tok, err := d.Token()
@@ -30,6 +32,7 @@ func parts(raw []byte) (head, tail string, children []xmlPart) {
 		case xml.StartElement:
 			if !opened {
 				opened = true
+				previous = d.InputOffset()
 				head = string(raw[:d.InputOffset()])
 				// Generated SpreadsheetML children use the default namespace even when a producer prefixes its root.
 				if (el.Name.Space == smlNS || el.Name.Space == packageRels || el.Name.Space == "http://schemas.openxmlformats.org/package/2006/content-types") && !slices.ContainsFunc(el.Attr, func(a xml.Attr) bool { return a.Name.Local == "xmlns" && a.Name.Space == "" }) {
@@ -44,7 +47,8 @@ func parts(raw []byte) (head, tail string, children []xmlPart) {
 			if d.Skip() != nil {
 				return
 			}
-			children = append(children, xmlPart{el, raw[start:d.InputOffset()]})
+			children = append(children, xmlPart{el, raw[start:d.InputOffset()], raw[previous:start]})
+			previous = d.InputOffset()
 		case xml.EndElement:
 			if start == d.InputOffset() {
 				head = strings.TrimSuffix(head, "/>") + ">"
@@ -52,7 +56,7 @@ func parts(raw []byte) (head, tail string, children []xmlPart) {
 				tag = tag[:strings.IndexAny(tag, " \t\r\n>")]
 				tail = "</" + tag + ">"
 			} else {
-				tail = string(raw[start:])
+				tail = string(raw[previous:])
 			}
 			return
 		}
@@ -98,6 +102,7 @@ func patchChildren(raw []byte, order string, replacements map[string]string) []b
 			}
 		}
 		emit(pos)
+		b.Write(k.leading)
 		if _, ok := replacements[k.Name.Local]; !ok {
 			b.Write(k.raw)
 		} else if next == pos {

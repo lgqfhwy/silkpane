@@ -333,6 +333,20 @@ func snapshot(wb *Workbook) excelSnapshot {
 	return ss
 }
 
+// SaveSnapshot returns an isolated serialization view for SaveXLSX and
+// SaveCSV. Call on the editing thread. Tiles use history's copy-on-write
+// scheme, and the append-only string pool synchronizes its readers.
+func (wb *Workbook) SaveSnapshot() *Workbook {
+	ss := snapshot(wb)
+	cp := *wb
+	cp.Sheets, cp.StyleTable, cp.styleIDs = ss.sheets, ss.styles, ss.ids
+	cp.DAG = nil
+	if wb.Pkg != nil {
+		cp.Pkg = wb.Pkg.Fork()
+	}
+	return &cp
+}
+
 func (h *ExcelHistory) Push(wb *Workbook) {
 	if len(h.undo) == 50 {
 		h.undo = slices.Delete(h.undo, 0, 1)

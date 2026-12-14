@@ -210,6 +210,20 @@ func (d *FormulaDAG) evalSet(dirty map[CellAddr]struct{}) {
 			}
 		}
 		for _, rng := range d.rangeDeps[addr] {
+			// Probe the smaller set. Tiny ranges are common in filled-down
+			// formulas, while a whole column may contain very few dirty cells.
+			rows, cols := rng.R2-rng.R1+1, rng.C2-rng.C1+1
+			if rows <= len(dirty)/cols {
+				for r := rng.R1; r <= rng.R2; r++ {
+					for c := rng.C1; c <= rng.C2; c++ {
+						cand := CellAddr{Sheet: rng.Sheet, Row: r, Col: c}
+						if _, ok := dirty[cand]; ok && cand != addr {
+							visit(cand)
+						}
+					}
+				}
+				continue
+			}
 			for cand := range dirty {
 				if cand != addr && rng.contains(cand) {
 					visit(cand)

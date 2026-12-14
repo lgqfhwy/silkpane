@@ -83,7 +83,7 @@ MyGo 原生支持两种窗口渲染模式，且允许在同一应用内混合使
 
 目前市场上**不存在**一款同时满足以下四个条件的产品：
 1. **真正跨平台原生 GPU 渲染**（macOS / Windows / Linux 一致 120fps，无 Electron 税）；
-2. **单二进制 < 15 MB（压缩包 < 10 MB）、冷启动 < 80 ms、空载内存 < 20 MB** 的极致性能；
+2. **单个可执行文件 < 20 MB**，优先保留编译器优化。冷启动 < 80 ms、空载内存 < 20 MB 为长期目标，实测与口径见[性能路线图](03-performance-roadmap-and-risks.md)。
 3. **Typora + Apple iWork 级别**的默认零工具栏极简克制美学（零广告、零 Ribbon 杂乱、键盘优先）；
 4. **打通 Word + Excel + PPT + Markdown + PDF 查看 + TXT + JSON + HTML 八大高频场景**，且严格保证 OOXML 无损兼容与 0 MB 增量原生 PDF 渲染。
 

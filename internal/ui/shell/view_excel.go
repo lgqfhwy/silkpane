@@ -12,6 +12,7 @@ import (
 )
 
 type excelViewState struct {
+	revision                     uint64
 	geometry                     uint64
 	findFocused                  bool
 	history                      excel.ExcelHistory
@@ -44,12 +45,12 @@ func (d *TabDoc) selectCell(r, c int, extend bool) {
 }
 
 func (d *TabDoc) xlChanged() {
+	d.xl.revision++
 	d.headings = nil
 	d.Dirty = true
 	d.Workbook.Dirty = true
 	d.xl.stats = ""
 	d.xl.searchText = ""
-
 }
 
 func (d *TabDoc) xlEdit(fn func()) {

@@ -57,7 +57,6 @@ func openXLSXPackage(pkg *ooxml.Package, path string) (*Workbook, error) {
 		if err != nil {
 			return nil, err
 		}
-		sh.sourceXML = raw
 		if err = parseWorksheetXML(wb, si, raw, shared); err != nil {
 			return nil, err
 		}
@@ -211,8 +210,14 @@ func parseWorksheetXML(wb *Workbook, sheetIdx int, raw []byte, shared []string) 
 	inVal := false
 	inInlineT := false
 	var formulaBuf, valBuf, inlineBuf strings.Builder
+	// Unedited sheets are copied from the original package. When edited,
+	// sheetData is regenerated in full. Keep its envelope and all opaque
+	// siblings, without retaining or parsing the old rows again at save time.
+	sheet.sourceXML = raw
+	var depth, bodyStart int
 
 	for {
+		before := int(dec.InputOffset())
 		tok, err := dec.Token()
 		if err == io.EOF {
 			for _, v := range pending {
@@ -229,6 +234,10 @@ func parseWorksheetXML(wb *Workbook, sheetIdx int, raw []byte, shared []string) 
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
+			depth++
+			if depth == 2 && t.Name.Local == "sheetData" {
+				bodyStart = int(dec.InputOffset())
+			}
 			switch t.Name.Local {
 			case "mergeCell":
 				a, b, _ := strings.Cut(attr(t, "ref"), ":")
@@ -329,6 +338,10 @@ func parseWorksheetXML(wb *Workbook, sheetIdx int, raw []byte, shared []string) 
 				inlineBuf.Write(t)
 			}
 		case xml.EndElement:
+			depth--
+			if depth == 1 && t.Name.Local == "sheetData" && bodyStart > 0 && before > bodyStart {
+				sheet.sourceXML = append(raw[:bodyStart:bodyStart], raw[before:]...)
+			}
 			switch t.Name.Local {
 			case "f":
 				inFormula = false
@@ -490,6 +503,8 @@ func buildWorksheetXML(wb *Workbook, sheetIdx int, internSS func(string) int) []
 	}
 	slices.Sort(cells)
 	var b strings.Builder
+	b.Grow(len(cells) * 32)
+	var rowNumber string
 	b.WriteString("<sheetData>")
 	row := -1
 	for _, k := range cells {
@@ -499,7 +514,10 @@ func buildWorksheetXML(wb *Workbook, sheetIdx int, internSS func(string) int) []
 				b.WriteString("</row>")
 			}
 			row = r
-			fmt.Fprintf(&b, `<row r="%d"`, r+1)
+			rowNumber = strconv.Itoa(r + 1)
+			b.WriteString(`<row r="`)
+			b.WriteString(rowNumber)
+			b.WriteByte('"')
 			if h, ok := s.rowHeight[r]; ok {
 				fmt.Fprintf(&b, ` ht="%.9g" customHeight="1"`, float64(h)*.75)
 			}
@@ -508,7 +526,10 @@ func buildWorksheetXML(wb *Workbook, sheetIdx int, internSS func(string) int) []
 		if c == MaxCols {
 			continue
 		}
-		fmt.Fprintf(&b, `<c r="%s"`, CellName(r, c))
+		b.WriteString(`<c r="`)
+		b.WriteString(ColName(c))
+		b.WriteString(rowNumber)
+		b.WriteByte('"')
 		if id := s.styleID(r, c); id > 0 {
 			fmt.Fprintf(&b, ` s="%d"`, id)
 		}
@@ -539,7 +560,12 @@ func buildWorksheetXML(wb *Workbook, sheetIdx int, internSS func(string) int) []
 		}
 		if v.Kind != KindEmpty {
 			b.WriteString("<v>")
-			b.WriteString(esc(val))
+			if v.Kind == KindError || v.Kind == KindString && f != "" {
+				b.WriteString(esc(val))
+			} else {
+				// Numeric values, booleans and shared string indexes are XML-safe.
+				b.WriteString(val)
+			}
 			b.WriteString("</v>")
 		}
 		b.WriteString("</c>")

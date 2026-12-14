@@ -65,6 +65,9 @@ func (a *App) CanClose(quit bool) bool {
 	if a.closeDoc != nil {
 		return false
 	}
+	for path := range a.writes {
+		a.finishWrite(path)
+	}
 	for _, d := range a.tabs {
 		if dirty(d) {
 			a.closeAll, a.quitting = true, quit
@@ -143,11 +146,17 @@ func (a *App) saveDocument(d *TabDoc, saveAs, closing bool) {
 	if a.savingClose {
 		return
 	}
+	if !saveAs && !closing && a.Win != nil && d.Kind == KindExcel && d.Path != "" {
+		a.saveWorkbook(d, a.Win.Update)
+		return
+	}
 	save := func(path string, err error) {
 		if closing {
 			a.savingClose = false
 		}
 		if err == nil && path != "" {
+			a.finishWrite(d.Path)
+			a.finishWrite(path)
 			err = d.Save(path)
 		}
 		if err != nil {

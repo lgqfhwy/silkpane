@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -25,6 +26,9 @@ type App struct {
 	pptClipboard                    *ppt.Shape
 	Win                             *mygo.Window
 	tabs                            []*TabDoc
+	opening                         []*officeOpen
+	requested                       *officeOpen
+	writes                          map[string]*workbookWrite
 	activeIdx                       int
 	nextID                          int
 	showSidebar                     bool
@@ -87,6 +91,7 @@ func (a *App) openPath(path string, replace bool) {
 	if path == "" {
 		return
 	}
+	a.requested = nil
 	abs, err := filepath.Abs(path)
 	if err == nil {
 		path = abs
@@ -110,16 +115,40 @@ func (a *App) openPath(path string, replace bool) {
 			return
 		}
 	}
+	// Keep native surfaces and callbacks on the UI thread. Headless
+	// callers use the synchronous API for deterministic scripting.
+	if a.Win != nil {
+		switch DetectKind(path) {
+		case KindExcel, KindWord, KindPPT:
+			a.enqueueOffice(path, replace, a.Win.Update)
+			a.refreshWindow()
+			return
+		}
+	}
 	onPDFReady := func() {
 		if a.Win != nil {
 			a.Win.Update(func() {})
 		}
 	}
 	doc, err := openDocument(a.allocID(), path, onPDFReady, a.Win != nil)
+	a.finishOpen(path, doc, err, replace, true)
+}
+
+func (a *App) finishOpen(path string, doc *TabDoc, err error, replace, focus bool) {
 	if err != nil {
 		a.openError(path, fmt.Sprintf("Open failed: %v", err))
 		a.refreshWindow()
 		return
+	}
+	// Save As can claim this path while the original file is being read.
+	for i, t := range a.tabs {
+		if t.Path == path {
+			doc.Close()
+			if focus {
+				a.activeIdx = i
+			}
+			return
+		}
 	}
 	if a.retryPath == path {
 		a.failure, a.retryPath, a.failedDoc = "", "", nil
@@ -139,14 +168,25 @@ func (a *App) openPath(path string, replace bool) {
 		active.Close()
 		a.tabs[a.activeIdx] = doc
 	} else {
+		if len(a.tabs) == 0 {
+			// Transfer the initial empty workspace to subsequent queued opens.
+			for _, job := range a.opening {
+				if job.origin.id == 0 {
+					job.origin = openOrigin{id: doc.ID}
+				}
+			}
+		}
 		a.tabs = append(a.tabs, doc)
-		a.activeIdx = len(a.tabs) - 1
+		if focus || len(a.tabs) == 1 {
+			a.activeIdx = len(a.tabs) - 1
+		}
 	}
 	a.syncDocumentState()
 	a.refreshWindow()
 }
 
 func (a *App) canReplace(active *TabDoc) bool {
+	a.finishWrite(active.Path)
 	// Inline editors can still hold the last edit when the sidebar gets the click.
 	active.finishCell(true)
 	active.finishInline(true)
@@ -260,6 +300,7 @@ func (a *App) closeTab(idx int) {
 	if a.closeDoc != nil {
 		return
 	}
+	a.finishWrite(a.tabs[idx].Path)
 	if dirty(a.tabs[idx]) {
 		a.promptClose(a.tabs[idx])
 		return
@@ -280,7 +321,7 @@ func (a *App) dropTab(idx int) {
 		parent = v.clip.parent
 	}
 	a.tabs[idx].Close()
-	a.tabs = append(a.tabs[:idx], a.tabs[idx+1:]...)
+	a.tabs = slices.Delete(a.tabs, idx, idx+1)
 	if idx < a.activeIdx {
 		a.activeIdx--
 	} else if a.activeIdx >= len(a.tabs) {
@@ -601,6 +642,8 @@ func (a *App) SaveActiveTo(path string) error {
 	if doc == nil {
 		return fmt.Errorf("no active document")
 	}
+	a.finishWrite(doc.Path)
+	a.finishWrite(path)
 	return doc.Save(path)
 }
 
@@ -711,7 +754,19 @@ func (a *App) View(c *ui.Context) {
 					}
 				}
 			})
-
+			// Keep the current page and caret stationary during background I/O.
+			if !presenting {
+				var note string
+				if len(a.opening) > 0 {
+					note = "Opening " + filepath.Base(a.opening[0].path) + "…"
+				} else if doc != nil && a.writes[doc.Path] != nil {
+					note = "Saving " + filepath.Base(doc.Path) + "…"
+				}
+				if note != "" {
+					ui.Text(c.Key("file-progress"), note).Absolute().Right(16).Bottom(32).MaxWidth(max(120, a.paneWidth-32)).IgnoreInput(true).
+						SingleLine().Padding(5, 10).Radius(6).Background(pal.PaperBg).Border(1, pal.Border).FontSize(12).TextColor(pal.TextMuted)
+				}
+			}
 		})
 	})
 

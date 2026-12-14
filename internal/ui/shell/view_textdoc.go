@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 
@@ -12,6 +13,59 @@ import (
 type pageScrollKey struct {
 	view string
 	tab  int
+}
+
+type lineSearch struct {
+	query  string
+	cancel context.CancelFunc
+	done   chan []int
+}
+
+func (d *TabDoc) cancelLineSearch() {
+	if d.lineSearch != nil {
+		d.lineSearch.cancel()
+		d.lineSearch = nil
+	}
+}
+
+func (d *TabDoc) searchLines(wake func()) {
+	d.cancelLineSearch()
+	d.FindHits, d.lastSearch, d.hit = nil, "", 0
+	if d.FindQuery == "" {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	job := &lineSearch{d.FindQuery, cancel, make(chan []int, 1)}
+	d.lineSearch = job
+	idx := d.LargeText
+	go func() {
+		hits := idx.SearchContext(ctx, job.query, 201)
+		if ctx.Err() == nil {
+			job.done <- hits
+			wake()
+		}
+	}()
+}
+
+// Only the current request may publish a result on the UI thread.
+func (d *TabDoc) pollLineSearch(rowH float32) {
+	job := d.lineSearch
+	if job == nil {
+		return
+	}
+	if !d.findOpen || d.jumpToLine || job.query != d.FindQuery {
+		d.cancelLineSearch()
+		return
+	}
+	select {
+	case hits := <-job.done:
+		d.cancelLineSearch()
+		d.lastSearch, d.FindHits, d.hit = job.query, hits, 0
+		if len(hits) > 0 {
+			d.LargeScroll.Y = float32(hits[0]) * rowH
+		}
+	default:
+	}
 }
 
 func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palette) {
@@ -32,6 +86,7 @@ func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 			doc.findFocus = true
 		}
 	}
+	doc.pollLineSearch(rowH)
 	ui.Column(c).Grow(1).FillWidth().Background(pal.PaperBg).Children(func() {
 		ui.Scroll(c.Key("ltxt-scroll")).TrackScroll(&doc.LargeScroll).Grow(1).FillWidth().Children(func() {
 			canvas := ui.Box(c).Label("Text lines").FillWidth().Height(totalH).Cursor(ui.CursorPointer).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -94,6 +149,7 @@ func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 					doc.findFocus = false
 				}
 				if inp.Changed() {
+					doc.cancelLineSearch()
 					doc.FindHits = nil
 					doc.lastSearch = ""
 				}
@@ -111,9 +167,7 @@ func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 						}
 					} else {
 						if doc.lastSearch != doc.FindQuery {
-							doc.FindHits = idx.Search(doc.FindQuery, 201)
-							doc.hit = 0
-							doc.lastSearch = doc.FindQuery
+							doc.searchLines(c.Services().Invalidate)
 						} else if n := min(200, len(doc.FindHits)); n > 0 {
 							if prev {
 								doc.hit = (doc.hit + n - 1) % n
@@ -126,7 +180,9 @@ func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 						}
 					}
 				}
-				if doc.lastSearch != "" && !doc.jumpToLine {
+				if doc.lineSearch != nil {
+					ui.Text(c, "Searching…").FontSize(12).TextColor(pal.TextMuted)
+				} else if doc.lastSearch != "" && !doc.jumpToLine {
 					label := "No matches"
 					if n := len(doc.FindHits); n > 0 {
 						label = fmt.Sprintf("%d / %d", doc.hit+1, n)
@@ -137,6 +193,7 @@ func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 					ui.Text(c, label).FontSize(12).TextColor(pal.TextMuted)
 				}
 				if quiet(c, pal, "Close find", "×", false).Clicked() || c.Shortcut(0, ui.KeyEscape) {
+					doc.cancelLineSearch()
 					doc.findOpen = false
 				}
 			})

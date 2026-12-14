@@ -1,8 +1,10 @@
 package shell
 
 import (
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -12,10 +14,80 @@ import (
 	"github.com/lgqfhwy/silkpane/internal/theme"
 )
 
-// A snapshot keeps the parser and the editor on the same byte offsets even
-// if a widget changes the buffer while the frame is being built.
+// The editor prelays out widgets just past the viewport. If one requested
+// approximate tokens, cover that line with the next budgeted pass as well.
+// Otherwise it can keep requesting an animation frame while idle.
+type markdownHighlighter struct {
+	editor.Highlighter
+	pending int
+}
+
+func markdownLanguage(lang *editor.Language) *editor.Language {
+	if lang == nil || lang.Tokenizer == nil || lang.Highlighter != nil {
+		return lang
+	}
+	custom := *lang
+	custom.Highlighter = func(text editor.Snapshot, _ func()) editor.Highlighter {
+		return &markdownHighlighter{Highlighter: editor.NewTokenHighlighter(lang.Tokenizer, text)}
+	}
+	return &custom
+}
+
+func (h *markdownHighlighter) Tokens(line int, text string, dst []editor.Token) ([]editor.Token, bool) {
+	tokens, final := h.Highlighter.Tokens(line, text, dst)
+	if !final {
+		h.pending = max(h.pending, line)
+	}
+	return tokens, final
+}
+
+func (h *markdownHighlighter) Highlight(last int, budget time.Duration) bool {
+	ready := h.Highlighter.Highlight(max(last, h.pending), budget)
+	if ready {
+		h.pending = 0
+	}
+	return ready
+}
+
+// Build line starts in one pass over the same normalized text given to
+// the parser. Repeated rope lookups in every block dominated long edits.
+type markdownLines struct {
+	source string
+	starts []int
+}
+
+func (t *markdownLines) reset(source string) {
+	t.source = source
+	t.starts = append(t.starts[:0], 0)
+	for i := 0; i < len(source); {
+		n := strings.IndexByte(source[i:], '\n')
+		if n < 0 {
+			break
+		}
+		i += n + 1
+		t.starts = append(t.starts, i)
+	}
+}
+func (t *markdownLines) LineOf(off int) int {
+	i, found := slices.BinarySearch(t.starts, off)
+	if found {
+		return i
+	}
+	return max(0, i-1)
+}
+func (t *markdownLines) LineStart(line int) int { return t.starts[line] }
+func (t *markdownLines) LineEnd(line int) int {
+	if line+1 < len(t.starts) {
+		return t.starts[line+1] - 1
+	}
+	return len(t.source)
+}
+func (t *markdownLines) Line(line int) string { return t.source[t.LineStart(line):t.LineEnd(line)] }
+func (t *markdownLines) LineCount() int       { return len(t.starts) }
+func (t *markdownLines) Len() int             { return len(t.source) }
+
 type liveMarkdown struct {
-	text         editor.Snapshot
+	text         markdownLines
 	md           *parser.Document
 	selections   []editor.Selection
 	rawLines     []bool
@@ -28,19 +100,50 @@ type liveMarkdown struct {
 	inlineCode   []editor.TextBackground
 }
 
-func markdownLivePreview(st *editor.State, pal theme.Palette, m *markdownImages, open func(string)) liveMarkdown {
-	text := st.Buffer.Snapshot()
-	if m.source == "" {
-		m.source = text.String()
-	}
+func markdownLivePreview(st *editor.State, pal theme.Palette, m *markdownImages, open func(string)) *liveMarkdown {
 	if m.live == nil {
-		m.live = parser.New(parser.Default)
+		m.live = &liveMarkdown{md: parser.New(parser.Default)}
 	}
-	m.live.Set(m.source)
-	p := liveMarkdown{text: text, md: m.live, selections: st.Selections(), pal: pal}
+	p := m.live
+	selections := st.Selections()
+	if p.selections != nil && pal == p.pal && slices.Equal(selections, p.selections) {
+		return p
+	}
+	// A source revision clears selections. A cursor move only changes decorations.
+	if p.selections == nil {
+		if m.source == "" {
+			m.source = st.Buffer.String()
+		}
+		p.text.reset(m.source)
+		p.md.Set(m.source)
+	}
+	p.pal, p.selections = pal, selections
+	clear(p.replacements)
+	clear(p.blocks)
+	p.replacements = p.replacements[:0]
+	p.blocks = p.blocks[:0]
+	p.styles = p.styles[:0]
+	p.backgrounds = p.backgrounds[:0]
+	p.inlineCode = p.inlineCode[:0]
+	clear(p.notes)
+	p.decorate(st, m, open)
+	st.SetReplacements(p.replacements)
+	st.SetBlocks(p.blocks)
+	// MyGo rebases styles on edit. Reinstalling identical styles resolves
+	// every line through the rope again. Compare in document order first.
+	slices.SortStableFunc(p.styles, func(a, b editor.LineStyle) int { return a.Line - b.Line })
+	if !slices.Equal(st.LineStyles(), p.styles) {
+		st.SetLineStyles(p.styles)
+	}
+	return p
+}
+
+func (p *liveMarkdown) decorate(st *editor.State, m *markdownImages, open func(string)) {
+	text := &p.text
 	// Resolve whole blocks before decorating lists and quotes. A table
 	// owns its complete source range, including any container prefixes.
-	p.rawLines = make([]bool, text.LineCount())
+	p.rawLines = slices.Grow(p.rawLines[:0], text.LineCount())[:text.LineCount()]
+	clear(p.rawLines)
 	for _, sel := range p.selections {
 		p.markRaw(text.LineOf(sel.Start()), text.LineOf(max(sel.Start(), sel.End()-1)))
 	}
@@ -89,7 +192,7 @@ func markdownLivePreview(st *editor.State, pal theme.Palette, m *markdownImages,
 			raw := m.source[b.Start:text.LineEnd(first)]
 			if b.Task != parser.NoTask {
 				if k := strings.IndexByte(raw, '['); k >= 0 && k+3 <= len(raw) {
-					p.replacements = append(p.replacements, mdTaskCheckbox(st, b.Start, b.Start+k+3, b.Task == parser.Checked, pal))
+					p.replacements = append(p.replacements, mdTaskCheckbox(st, b.Start, b.Start+k+3, b.Task == parser.Checked, p.pal))
 				}
 			} else if !p.md.Block(b.Parent).Ordered && len(raw) > 0 {
 				p.replace(b.Start, b.Start+1, "•")
@@ -120,7 +223,6 @@ func markdownLivePreview(st *editor.State, pal theme.Palette, m *markdownImages,
 			p.inlines(nodes)
 		}
 	}
-	return p
 }
 
 func (p *liveMarkdown) markRaw(first, last int) {

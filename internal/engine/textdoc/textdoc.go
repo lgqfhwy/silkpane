@@ -4,14 +4,17 @@ package textdoc
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+	"sync"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
-	"golang.org/x/text/encoding/unicode"
+	xunicode "golang.org/x/text/encoding/unicode"
 	"golang.org/x/text/transform"
 
 	"github.com/lgqfhwy/silkpane/internal/platform/osutil"
@@ -31,14 +34,14 @@ func DetectAndDecode(raw []byte) (text string, encoding string) {
 	}
 	// UTF-16 LE BOM
 	if bytes.HasPrefix(raw, []byte{0xFF, 0xFE}) {
-		dec := unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewDecoder()
+		dec := xunicode.UTF16(xunicode.LittleEndian, xunicode.UseBOM).NewDecoder()
 		if b, err := io.ReadAll(transform.NewReader(bytes.NewReader(raw), dec)); err == nil {
 			return string(b), "UTF-16 LE"
 		}
 	}
 	// UTF-16 BE BOM
 	if bytes.HasPrefix(raw, []byte{0xFE, 0xFF}) {
-		dec := unicode.UTF16(unicode.BigEndian, unicode.UseBOM).NewDecoder()
+		dec := xunicode.UTF16(xunicode.BigEndian, xunicode.UseBOM).NewDecoder()
 		if b, err := io.ReadAll(transform.NewReader(bytes.NewReader(raw), dec)); err == nil {
 			return string(b), "UTF-16 BE"
 		}
@@ -62,9 +65,9 @@ func Encode(data []byte, encoding string) ([]byte, error) {
 	case "UTF-8 BOM":
 		return append([]byte{0xef, 0xbb, 0xbf}, data...), nil
 	case "UTF-16 LE":
-		return unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewEncoder().Bytes(data)
+		return xunicode.UTF16(xunicode.LittleEndian, xunicode.UseBOM).NewEncoder().Bytes(data)
 	case "UTF-16 BE":
-		return unicode.UTF16(unicode.BigEndian, unicode.UseBOM).NewEncoder().Bytes(data)
+		return xunicode.UTF16(xunicode.BigEndian, xunicode.UseBOM).NewEncoder().Bytes(data)
 	case "GB18030":
 		return simplifiedchinese.GB18030.NewEncoder().Bytes(data)
 	default:
@@ -75,6 +78,7 @@ func Encode(data []byte, encoding string) ([]byte, error) {
 // LargeTextIndex provides O(1) random line access over multi-gigabyte TXT/LOG files
 // using POSIX mmap and 64-bit SWAR parallel newline indexing.
 type LargeTextIndex struct {
+	searchMu sync.RWMutex // a search holds the mapping until its last byte is read
 	mapped   *osutil.MappedFile
 	offsets  []int64
 	encoding string
@@ -173,23 +177,124 @@ func (l *LargeTextIndex) PreviewLine(idx, limit int) string {
 
 // Search scans for case-insensitive substring hits and returns up to maxHits 0-based line indices.
 func (l *LargeTextIndex) Search(query string, maxHits int) []int {
+	return l.SearchContext(context.Background(), query, maxHits)
+}
+
+// SearchContext allows a superseded search to release its mapping promptly.
+// Canceled queries return no partial results.
+func (l *LargeTextIndex) SearchContext(ctx context.Context, query string, maxHits int) []int {
 	if l == nil || query == "" || maxHits <= 0 {
 		return nil
 	}
-	q := strings.ToLower(query)
+	l.searchMu.RLock()
+	defer l.searchMu.RUnlock()
+	data := l.mapped.Bytes()
+	if len(data) == 0 {
+		return nil
+	}
+	matcher := lineMatcher{query: []byte(strings.ToLower(query))}
 	var hits []int
 	for i := 0; i < len(l.offsets) && len(hits) < maxHits; i++ {
-		if strings.Contains(strings.ToLower(l.Line(i)), q) {
+		if i%128 == 0 && ctx.Err() != nil {
+			return nil
+		}
+		raw := osutil.LineSlice(data, l.offsets, i)
+		if matcher.contains(ctx, raw, l.encoding == "GB18030") {
 			hits = append(hits, i)
 		}
+	}
+	if ctx.Err() != nil {
+		return nil
 	}
 	return hits
 }
 
-// Close unmaps the underlying file.
+const searchChunk = 32 << 10
+
+type lineMatcher struct {
+	query, folded, decoded []byte
+}
+
+// Keep only the overlap needed to match across chunks, even on a single
+// multi-megabyte line. Fold before measuring overlap (K becomes k).
+func (m *lineMatcher) contains(ctx context.Context, raw []byte, legacy bool) bool {
+	// Most records fit in one chunk and need no rune conversion or overlap.
+	if len(raw) <= searchChunk {
+		if cap(m.folded) < len(raw) {
+			m.folded = make([]byte, len(raw))
+		}
+		folded := m.folded[:len(raw)]
+		var high byte
+		for i, c := range raw {
+			high |= c
+			if c-'A' < 26 {
+				c += 'a' - 'A'
+			}
+			folded[i] = c
+		}
+		if high < utf8.RuneSelf {
+			return bytes.Contains(folded, m.query)
+		}
+	}
+	m.folded = m.folded[:0]
+	var dec transform.Transformer
+	if legacy && !utf8.Valid(raw) {
+		dec = simplifiedchinese.GB18030.NewDecoder()
+		if m.decoded == nil {
+			m.decoded = make([]byte, searchChunk)
+		}
+	}
+	for len(raw) > 0 {
+		part := raw
+		if dec != nil {
+			n, used, err := dec.Transform(m.decoded, raw, true)
+			if err != nil && err != transform.ErrShortDst {
+				return false
+			}
+			part, raw = m.decoded[:n], raw[used:]
+		} else {
+			n := min(searchChunk, len(raw))
+			// Do not split a UTF-8 rune. Bound the walk on malformed input.
+			for n < len(raw) && n > searchChunk-utf8.UTFMax && !utf8.RuneStart(raw[n]) {
+				n--
+			}
+			part, raw = raw[:n], raw[n:]
+		}
+		for i := 0; i < len(part); {
+			c := part[i]
+			if c >= utf8.RuneSelf {
+				r, size := utf8.DecodeRune(part[i:])
+				m.folded = utf8.AppendRune(m.folded, unicode.ToLower(r))
+				i += size
+				continue
+			}
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			m.folded = append(m.folded, c)
+			i++
+		}
+		if bytes.Contains(m.folded, m.query) {
+			return true
+		}
+		if len(raw) > 0 {
+			if ctx.Err() != nil {
+				return false
+			}
+			keep := min(len(m.folded), len(m.query)-1)
+			copy(m.folded, m.folded[len(m.folded)-keep:])
+			m.folded = m.folded[:keep]
+		}
+	}
+	return false
+}
+
+// Close waits for active searches before unmapping the underlying file.
 func (l *LargeTextIndex) Close() error {
-	if l == nil || l.mapped == nil {
+	if l == nil {
 		return nil
 	}
+	l.searchMu.Lock()
+	defer l.searchMu.Unlock()
 	return l.mapped.Close()
 }

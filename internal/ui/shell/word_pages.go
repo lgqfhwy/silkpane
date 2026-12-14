@@ -89,7 +89,19 @@ func (a *App) wordPaper(c *ui.Context, d *TabDoc, pal theme.Palette) {
 			ui.Box(c).Size(sheet.Width*scale, total*scale).Shrink(0).Children(func() {
 				ui.Box(c).Absolute().Top(0).Left(0).Size(sheet.Width, total).TransformOrigin(0, 0).Scale(scale, scale).Children(func() {
 					var y float32
+					// Preserve the complete editable text and page geometry. Only build
+					// paper backgrounds and shadows near the current viewport.
 					for i, h := range p.heights {
+						if viewport.H > 0 && p.ready {
+							top := 18 + y*scale - d.WordScroll.Y
+							if top > 2*viewport.H {
+								break
+							}
+							if top+h*scale < -viewport.H {
+								y += h + pageGap
+								continue
+							}
+						}
 						ui.Box(c.Key(pageScrollKey{"paper", i})).Label("Document page").Absolute().Top(y).Left(0).Size(sheet.Width, h).Background(pal.PaperBg).Border(1, pal.Border).Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, .09))
 						y += h + pageGap
 					}

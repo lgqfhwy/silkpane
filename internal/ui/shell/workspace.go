@@ -44,6 +44,7 @@ type workspaceTree struct {
 	query          string
 	options        searchOptions
 	pattern        *regexp.Regexp
+	asciiQuery     string
 	order          workspaceOrder
 	err            error
 }
@@ -250,10 +251,14 @@ func (w *workspaceTree) setFilter(query string, options searchOptions) {
 		return
 	}
 	w.query, w.options, w.matches, w.pattern = query, options, nil, nil
+	w.asciiQuery = ""
 	if query == "" {
 		return
 	}
 	if !options.regex {
+		if !options.wholeWord && asciiName(query) {
+			w.asciiQuery = strings.ToLower(query)
+		}
 		query = regexp.QuoteMeta(query)
 	} else if options.wholeWord {
 		// Validate before wrapping: the boundary's closing bracket could
@@ -272,7 +277,25 @@ func (w *workspaceTree) setFilter(query string, options searchOptions) {
 	w.pattern, _ = regexp.Compile(query)
 }
 
+func asciiName(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 128 {
+			return false
+		}
+	}
+	return true
+}
+
 func (w *workspaceTree) matchesName(name string) bool {
+	// Preserve regexp Unicode folding (including Kelvin sign and long s).
+	if w.asciiQuery != "" {
+		if w.options.caseSensitive {
+			return strings.Contains(name, w.query)
+		}
+		if asciiName(name) {
+			return strings.Contains(strings.ToLower(name), w.asciiQuery)
+		}
+	}
 	return w.query == "" || w.pattern != nil && w.pattern.MatchString(name)
 }
 
