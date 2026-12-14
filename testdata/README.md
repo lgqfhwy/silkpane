@@ -18,7 +18,7 @@ Each file has a case in [TestFileRegressions](../internal/ui/shell/file_regressi
 ## Coverage
 
 - Word, Excel and PowerPoint examples exercise table cells, formulas, delimited text and slide order. The XLSM file contains no VBA.
-- Markdown and Code cover fenced headings, language selection and UTF-16 text.
+- Markdown checks the outline and live preview, including moving into and out of fenced code, literal code in quotes, nested formatting and reference links. Code covers language selection and UTF-16 text.
 - Images exercise the preview decoder for PNG, JPEG, GIF, BMP, WebP and SVG.
 - PDF checks the page count using the host viewer. Windows lacks a PDF backend and Linux needs Poppler.
 - Video checks that an MP4 opens as a lazy, read-only preview. Native codec playback requires a separate playback check.
