@@ -126,7 +126,8 @@ type TabDoc struct {
 	statsVersion    uint64
 	wordCountLabel  string
 	statValues      [4]string
-	MDMode          int // 0 = Typora Live, 1 = Source, 2 = Split Preview
+	MDMode          int
+	mdPosition      markdownPosition
 	FocusMode       bool
 	LargeText       *textdoc.LargeTextIndex
 	LargeScroll     ui.ScrollState
@@ -371,6 +372,9 @@ func openDocument(id int, path string, onPDFReady func(), useNativePDF bool) (*T
 		txt, enc := textdoc.DetectAndDecode(raw)
 		doc.Encoding = enc
 		doc.initText(txt)
+		if kind == KindMarkdown {
+			doc.setMarkdownReading(true)
+		}
 
 	case KindWord:
 		wd, err := word.OpenDOCX(path)
@@ -638,7 +642,7 @@ Write naturally without toolbars getting in your way. Move your cursor off any l
 - [x] Native Metal / Direct3D 11 / Vulkan **120 fps** GPU rendering
 - [x] Read office documents and browse source code in **37 languages**
 - [x] **0 MB** OS-native PDF viewing (CoreGraphics / WinRT / Poppler)
-- [ ] Press ` + "`⌘K`" + ` to open the Command Palette or ` + "`⌘⇧L`" + ` to reveal Files
+- [ ] Use the pencil to edit and the book to return to reading
 
 ## Benchmark Comparison
 
@@ -650,10 +654,9 @@ Write naturally without toolbars getting in your way. Move your cursor off any l
 
 ## Keyboard Shortcuts
 
-- ` + "`⌘K`" + ` — Command Palette (search files, convert formats, export PDF)
 - ` + "`⌘O`" + ` / ` + "`⌘S`" + ` — Open / Save local file (or drag & drop any file onto this window)
 - ` + "`⌘⇧L`" + ` — Toggle the Files sidebar
-- ` + "`⌘/`" + ` — Switch Live / Source / Split mode
+- ` + "`⌘/`" + ` — Switch between Live and Source while editing
 `
 
 // Check for edits without copying or parsing the buffer on each frame.

@@ -4,10 +4,16 @@
 
 新建菜单提供 Markdown、Word、Excel、PowerPoint 和 Code 五个入口。PDF、图片和视频可直接打开查看。
 
+### Markdown 阅读与编辑
+
+- 打开已有文件时默认显示阅读视图。点击正文、选择和复制文字、打开链接均会保持阅读状态。新建空白文件可直接输入。
+- 点击右上角的铅笔进入编辑，点击同一位置的书本返回阅读。切换视图会保留未保存的修改和撤销记录。编辑时可用 `⌘/Ctrl + /` 切换实时预览与源码。
+- 在已打开的标签页之间切换时，每个标签页保留自己的视图。关闭后重新打开文件会回到阅读视图。
+
 ### 视频播放
 
 - 拖入本地视频或从文件菜单、侧栏打开。空格暂停或继续，左右方向键跳转 5 秒，双击画面或按 `F` 切换全屏，`Esc` 退出全屏。移动鼠标可调节进度、音量和 0.5–2 倍速。切换标签页时自动暂停。
-- Markdown 中将 `![预览](media/demo.mp4)` 单独写成一段，实时或分栏预览下点击播放。仅解析工作区内的相对路径，未打开工作区时以文档目录为界。
+- Markdown 中将 `![预览](media/demo.mp4)` 单独写成一段，可在阅读视图、实时预览或分栏预览中点击播放。仅解析工作区内的相对路径，未打开工作区时以文档目录为界。
 - PPTX 编辑和放映时，点击视频封面中央的播放按钮，在独立标签页预览。点击 `Back` 或按 `Esc` 返回幻灯片。仅播放内嵌视频，单个视频解压后上限 64 MiB。
 - 推荐使用 H.264 + AAC 的 MP4。实际格式支持取决于系统的 AVFoundation、Media Foundation 或 GStreamer 1.x 及解码插件。本地文件无法播放时可选择 `Open in default player`。扩展名 `.ts` 和 `.mts` 保留给 TypeScript。
 
@@ -47,7 +53,7 @@
 flowchart TB
     subgraph UI["MyGo Native GPU UI 层 (CGO_ENABLED=0 · Typora 级极简美学)"]
         Shell["默认零工具栏无边框壳层<br/>TitleBarHidden · 隐藏式大纲侧栏 · Focus/打字机模式 · Cmd+K 命令面板 · 毛玻璃按需气泡"]
-        MDView["Markdown 模块<br/>即时渲染 / 源码 / 分屏"]
+        MDView["Markdown 模块<br/>阅读 / 即时渲染 / 源码 / 分屏"]
         TextView["Code 编辑器<br/>统一源码视图 · 自动识别语言 · 大文件只读模式"]
         DocView["Word 模块 (.docx)<br/>流式专注 / 精确分页"]
         SheetView["Excel 模块 (.xlsx/.csv)<br/>120fps GPU 虚拟网格画布"]
@@ -136,7 +142,7 @@ make cross
 - 用打开文件、拖放、文件侧栏或 `./silkpane photo.jpg` 查看 PNG、JPEG、静态 WebP、BMP、GIF 首帧和基础 SVG。左右方向键按侧栏顺序浏览同目录图片。
 - 双击切换适应窗口和实际像素。滚轮或触控板捏合缩放，放大后可拖动。右键可开启透明网格。快捷键为 `⌘/Ctrl + 0`（实际像素）和 `⌘/Ctrl + 9`（适应窗口）。
 - 点击 SVG 文件名，在菜单中选择 `Edit SVG Source` 编辑源码，选择 `Preview SVG` 查看未保存的修改。
-- Markdown 实时预览支持独占一行的本地插图，如 `![示例](images/photo.jpg)`。光标移入该行可编辑源文本，点击图片可打开独立标签。分栏预览也支持本地图片。图片路径相对于 Markdown 文件，限工作区内，网络图片只显示替代文字。
+- Markdown 阅读视图和实时预览支持独占一行的本地插图，如 `![示例](images/photo.jpg)`。点击图片可打开独立标签，编辑时将光标移入该行可修改源文本。分栏预览也支持本地图片。图片路径相对于 Markdown 文件，限工作区内，网络图片只显示替代文字。
 - 使用 MyGo 内置解码器。位图上限为 32 MiB、2500 万像素、单边 8192 像素。SVG 预览上限为 1 MiB。Markdown 缩略图缓存预算为 64 MiB，超出后显示替代文字。
 
 ### 实测工程指标（Apple M1 Pro, Go 1.27.5, `CGO_ENABLED=0`）

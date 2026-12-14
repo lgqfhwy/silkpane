@@ -20,6 +20,7 @@ func TestSaveBeforeClosing(t *testing.T) {
 	a.OpenPath(path)
 	d := a.activeDoc()
 	tt := ui.NewTester(a.View, 840, 540)
+	sidebarClick(t, tt, "Edit Markdown")
 	sidebarClick(t, tt, "Code editor")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("revised")
@@ -218,6 +219,9 @@ func TestOverflowTabsAndFocus(t *testing.T) {
 	}
 	tt := ui.NewTester(a.View, 720, 480)
 	sidebarClick(t, tt, "All tabs")
+	if field, ok := tt.AccessByRole(ui.RoleComboBox, "All tabs"); !ok || field.Placeholder != "Search open tabs…" || tt.HasText("Command Palette") {
+		t.Fatal("the overflow picker must only offer tabs")
+	}
 	tt.Type("Welcome.md")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()

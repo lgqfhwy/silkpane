@@ -6,10 +6,20 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	uimarkdown "github.com/egoist/mygo/ui/markdown"
 
 	"github.com/lgqfhwy/silkpane/internal/theme"
 )
+
+const (
+	mdLive = iota
+	mdSource
+	mdSplit
+	mdReading
+)
+
+func (d *TabDoc) editingMarkdown() bool {
+	return d != nil && d.Kind == KindMarkdown && d.MDMode != mdReading
+}
 
 var (
 	reMDEmphasis = regexp.MustCompile("(\\*\\*|\\*|`)([^*`]+)(\\*\\*|\\*|`)")
@@ -35,8 +45,11 @@ func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) 
 		}()
 	}
 
-	// Typora Live Preview mode (0): true prose typography, NO code gutter, NO active-line bar, dark ink headings.
-	if doc.MDMode == 0 {
+	if doc.MDMode == mdReading {
+		a.renderMarkdownReader(c, doc, pal)
+		return
+	}
+	if doc.MDMode == mdLive {
 		st.LineNumbers = editor.LineNumbersOff
 		st.NoActiveLine = true
 		st.NoIndentGuides = true
@@ -76,16 +89,20 @@ func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) 
 	}
 
 	switch doc.MDMode {
-	case 0, 1: // Live (Typora) or Raw Source — centered calm writing column
-		centeredEditor(c.Key(pageScrollKey{"md-scroll", doc.ID}), doc, pal)
-	case 2: // Split view: Source on left, native GPU Markdown reader on right
+	case mdLive, mdSource:
+		st.FitContent = true
+		centeredMarkdown(c.Key(pageScrollKey{"md-scroll", doc.ID}), doc, pal, func(c *ui.Context, height float32) {
+			// Keep the space below short documents clickable in the editor.
+			editor.View(c, st).FillWidth().MinHeight(height).AutoFocus(ui.FocusOptions{PreventScroll: true})
+		})
+	case mdSplit: // Source on left, native GPU Markdown reader on right
 		st.FitContent = false
 		ui.Row(c).Grow(1).FillWidth().Background(pal.PaperBg).Children(func() {
 			ui.Column(c).Grow(1).Width(0).FillHeight().Padding(18, 24).BorderWidth(0, 1, 0, 0).BorderColor(pal.Border).Children(func() {
 				editor.View(c.Key(doc.ID), st).Grow(1).FillWidth()
 			})
 			ui.Scroll(c.Key("md-preview")).Grow(1).Width(0).FillHeight().Padding(24, 36).Children(func() {
-				uimarkdown.View(c.Key(doc.ID), st.Buffer.String(), &a.markdownImages(doc).options).FillWidth()
+				a.renderedMarkdown(c.Key(doc.ID), doc)
 			})
 		})
 	}

@@ -8,6 +8,38 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func checkDocumentMenus(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	tt.Move(390, 15)
+	for _, label := range []string{"Document actions", "More"} {
+		if label == "More" && tt.HasText("Outline") {
+			continue
+		}
+		sidebarClick(t, tt, label)
+		items := tt.Menu()
+		if len(items) == 0 || items[0] == "-" || items[len(items)-1] == "-" ||
+			strings.Contains(strings.Join(items, " "), "Command Palette") {
+			t.Fatalf("unexpected %s menu: %v", label, items)
+		}
+		tt.Key(0, ui.KeyEscape)
+	}
+	tt.Key(ui.Cmd, ui.KeyK)
+	if !tt.HasText("Command Palette") {
+		t.Fatal("missing keyboard access to commands")
+	}
+	tt.Key(0, ui.KeyEscape)
+}
+
+func TestDocumentMenusWithoutPalette(t *testing.T) {
+	for _, kind := range []DocKind{KindMarkdown, KindWord, KindExcel, KindPPT, KindCode} {
+		t.Run(kind.Badge(), func(t *testing.T) {
+			a := NewApp()
+			a.NewSample(kind)
+			checkDocumentMenus(t, ui.NewTester(a.View, 900, 560))
+		})
+	}
+}
+
 func TestTitleFilenameStaysCentered(t *testing.T) {
 	for _, kind := range []DocKind{KindMarkdown, KindWord, KindExcel, KindPPT, KindCode} {
 		t.Run(kind.Badge(), func(t *testing.T) {
@@ -19,7 +51,11 @@ func TestTitleFilenameStaysCentered(t *testing.T) {
 			tt.SetTitleBar(ui.TitleBar{Left: 76, Height: 32})
 			tt.Move(400, 300)
 			name, ok := tt.Find(d.Title)
-			if !ok || name.X+name.W/2 != 360 || name.W < 470 {
+			minWidth := float32(470)
+			if kind == KindMarkdown {
+				minWidth = 454 // reserve the view switch on the right
+			}
+			if !ok || name.X+name.W/2 != 360 || name.W < minWidth {
 				t.Fatalf("unexpected filename bounds %+v", name)
 			}
 			check := func() {
@@ -46,7 +82,7 @@ func TestTitleFilenameStaysCentered(t *testing.T) {
 			}
 			label := "More"
 			if kind == KindMarkdown {
-				label = "Outline"
+				label = "Reading view"
 			}
 			dots, ok := tt.Find(label)
 			if !ok || dots.X < title.Bounds.X+title.Bounds.W+12 {
@@ -149,9 +185,10 @@ func TestMarkdownOutlineInNarrowWindow(t *testing.T) {
 	tt.SetPreferences(ui.Preferences{NoHover: true})
 	tt.Frame()
 	title, _ := tt.Find("Document actions")
+	book, hasBook := tt.Find("Reading view")
 	dots, ok := tt.Find("Outline")
 	toggle, shown := tt.Find("Toggle sidebar")
-	if !ok || !shown || title.X < a.sidebarWidth || title.X+title.W > dots.X || dots.X+dots.W > toggle.X || toggle.X+toggle.W > 720-138 {
+	if !hasBook || !ok || !shown || title.X < a.sidebarWidth || title.X+title.W > book.X || book.X+book.W > dots.X || dots.X+dots.W > toggle.X || toggle.X+toggle.W > 720-138 {
 		t.Fatalf("crowded controls: title %+v, outline %+v, sidebar %+v", title, dots, toggle)
 	}
 	for _, item := range a.commandItems() {
