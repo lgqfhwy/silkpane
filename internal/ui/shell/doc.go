@@ -637,7 +637,7 @@ const sampleMarkdown = `# Silkpane
 
 ## Typora-Style Seamless Writing
 
-Write naturally without toolbars getting in your way. Move your cursor off any line to see Markdown syntax fade away; place your cursor back on the line to edit raw source immediately.
+Move your cursor into formatted text or a code block to edit its Markdown. Move out to see the preview again.
 
 - [x] Native Metal / Direct3D 11 / Vulkan **120 fps** GPU rendering
 - [x] Read office documents and browse source code in **37 languages**

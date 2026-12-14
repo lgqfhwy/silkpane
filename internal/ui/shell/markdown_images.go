@@ -33,7 +33,7 @@ type markdownImages struct {
 	pixels    int64
 	version   uint64
 	source    string
-	lines     map[string]string
+	live      *parser.Document
 	preview   *markdownVideo
 }
 
@@ -51,7 +51,7 @@ func (a *App) markdownImages(d *TabDoc) *markdownImages {
 		if m != nil {
 			m.close()
 		}
-		m = &markdownImages{root: root, dir: dir, lines: make(map[string]string)}
+		m = &markdownImages{root: root, dir: dir}
 		m.ctx, m.cancel = context.WithCancel(context.Background())
 		m.options.WrapCode = true
 		if dir != "" {
@@ -84,7 +84,6 @@ func (a *App) markdownImages(d *TabDoc) *markdownImages {
 	}
 	if v := d.Editor.Buffer.Version(); v != m.version {
 		m.stopVideo()
-		clear(m.lines)
 		m.source = ""
 		m.version = v
 	}
@@ -144,19 +143,6 @@ func (m *markdownImages) load(dest string) (ui.ImageSource, error) {
 
 // Only replace a complete, standalone image. Let MyGo parse escaping,
 // balanced parentheses, angle-bracket paths and optional link titles.
-func (m *markdownImages) destination(line string) string {
-	if dest, ok := m.lines[line]; ok {
-		return dest
-	}
-	var dest string
-	d := parser.Parse(line)
-	if d.Len() == 2 {
-		dest = standaloneImage(d, 1)
-	}
-	m.lines[line] = dest
-	return dest
-}
-
 func standaloneImage(d *parser.Document, i int) string {
 	if d.Block(i).Kind == parser.Paragraph {
 		if in := d.Inlines(i); len(in) > 0 && in[0].Kind == parser.Image && in[0].Next == len(in) {
