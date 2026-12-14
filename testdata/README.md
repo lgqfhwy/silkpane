@@ -1,6 +1,6 @@
 # File regression tests
 
-Run `make test` from the repository root. It runs the full suite without reusing cached test results. For a quick check of these files alone, run
+After every development task, run `make test` locally from the repository root. It runs the full suite without reusing cached test results. For a quick check of these files alone, run
 
 ```sh
 GOTOOLCHAIN=auto CGO_ENABLED=0 go test -count=1 -v ./internal/ui/shell -run '^TestFileRegressions$'
@@ -20,7 +20,7 @@ Each file has a case in [TestFileRegressions](../internal/ui/shell/file_regressi
 - Word, Excel and PowerPoint examples exercise table cells, formulas, delimited text and slide order. The XLSM file contains no VBA.
 - Markdown and Code cover fenced headings, language selection and UTF-16 text.
 - Images exercise the preview decoder for PNG, JPEG, GIF, BMP, WebP and SVG.
-- PDF checks the page count using the host viewer. The macOS CI runner exercises this check. Windows lacks a PDF backend and Linux needs Poppler.
+- PDF checks the page count using the host viewer. Windows lacks a PDF backend and Linux needs Poppler.
 - Video checks that an MP4 opens as a lazy, read-only preview. Native codec playback requires a separate playback check.
 
 The committed samples are synthetic. The Office files were created with python-docx, XlsxWriter and python-pptx, the PDF with ReportLab, and the bitmap and video patterns with FFmpeg. Running the suite does not require those tools.
