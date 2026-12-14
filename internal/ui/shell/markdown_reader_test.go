@@ -20,9 +20,8 @@ func TestMarkdownOpensForReading(t *testing.T) {
 	d := a.activeDoc()
 	tt := ui.NewTester(a.View, 900, 560)
 	tt.Move(420, 260)
-	pencil, ok := tt.Find("Edit Markdown")
-	if !ok || !tt.HasText("Markdown reader") || tt.HasText("Code editor") || tt.HasText("# Notes") || !d.Editor.ReadOnly {
-		t.Fatal("expected a formatted document and a visible pencil", tt.Texts())
+	if tt.HasText("Edit Markdown") || !tt.HasText("Markdown reader") || tt.HasText("Code editor") || tt.HasText("# Notes") || !d.Editor.ReadOnly {
+		t.Fatal("expected a formatted document with the pencil hidden", tt.Texts())
 	}
 	r, ok := tt.Find("First paragraph.")
 	if !ok {
@@ -60,8 +59,9 @@ func TestMarkdownOpensForReading(t *testing.T) {
 		t.Fatal("reading input edited the document or switched views")
 	}
 	tt.Move(450, 16)
-	if hovered, _ := tt.Find("Edit Markdown"); pencil != hovered {
-		t.Fatal("view switch moved on hover")
+	pencil, ok := tt.Find("Edit Markdown")
+	if !ok || !tt.HasText("Outline") || !tt.HasText("Toggle sidebar") {
+		t.Fatal("title hover did not reveal the pencil with its neighboring controls")
 	}
 	sidebarClick(t, tt, "Document actions")
 	if slices.Contains(tt.Menu(), "Source Code Mode") {
@@ -72,9 +72,20 @@ func TestMarkdownOpensForReading(t *testing.T) {
 	if d.MDMode != mdLive || d.Editor.ReadOnly || !d.Editor.Focused() || dirty(d) {
 		t.Fatal("pencil did not enter Live editing with a clean buffer")
 	}
+	if book, ok := tt.Find("Reading view"); !ok || book != pencil {
+		t.Fatal("the book should replace the pencil in place")
+	}
+	tt.Move(420, 260)
+	if tt.HasText("Reading view") {
+		t.Fatal("book stayed visible after leaving the title bar")
+	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("# 修改后的标题")
-	sidebarClick(t, tt, "Reading view")
+	clickTitleButton(t, tt, "Reading view")
+	tt.Move(420, 260)
+	if tt.HasText("Edit Markdown") {
+		t.Fatal("pencil stayed visible after leaving the title bar")
+	}
 	if !tt.HasText("修改后的标题") || tt.HasText("# 修改后的标题") || !dirty(d) {
 		t.Fatal("book did not render unsaved changes", tt.Texts())
 	}
@@ -86,7 +97,7 @@ func TestMarkdownOpensForReading(t *testing.T) {
 	if d.Editor.Buffer.String() != "# 修改后的标题" {
 		t.Fatal("read-only view accepted edits")
 	}
-	sidebarClick(t, tt, "Edit Markdown")
+	clickTitleButton(t, tt, "Edit Markdown")
 	tt.Key(ui.Cmd, ui.KeyZ)
 	if d.Editor.Buffer.String() != text {
 		t.Fatal("switching views lost undo history", d.Editor.Buffer.String())
@@ -102,13 +113,13 @@ func TestMarkdownViewBelongsToTab(t *testing.T) {
 		a.OpenPath(path)
 		tt.Frame()
 		d := a.activeDoc()
-		if !tt.HasText("Edit Markdown") || d.MDMode != mdReading {
+		if d.MDMode != mdReading || !d.Editor.ReadOnly {
 			t.Fatal("existing empty file must start in reading view", name)
 		}
-		sidebarClick(t, tt, "Edit Markdown")
+		clickTitleButton(t, tt, "Edit Markdown")
 		a.NewBlank(KindMarkdown)
 		tt.Frame()
-		if a.activeDoc().MDMode != mdLive || !tt.HasText("Reading view") {
+		if a.activeDoc().MDMode != mdLive || a.activeDoc().Editor.ReadOnly {
 			t.Fatal("blank tab not editable")
 		}
 		a.OpenPath(path)
@@ -140,9 +151,9 @@ func TestMarkdownReadingPosition(t *testing.T) {
 	if start <= 0 {
 		t.Fatal("expected scrollable reading view")
 	}
-	sidebarClick(t, tt, "Edit Markdown")
+	clickTitleButton(t, tt, "Edit Markdown")
 	checkHeadingInViewport(t, tt, d)
-	sidebarClick(t, tt, "Reading view")
+	clickTitleButton(t, tt, "Reading view")
 	if math.Abs(float64(d.pageScroll.Y-start)) > 3 {
 		t.Errorf("lost reading position: %g -> %g", start, d.pageScroll.Y)
 	}
@@ -160,20 +171,20 @@ func TestMarkdownReadingPosition(t *testing.T) {
 	if !ok || heading.Y < 32 || heading.Y > 100 {
 		t.Fatalf("wrong section after outline jump: %+v at %g", heading, d.pageScroll.Y)
 	}
-	sidebarClick(t, tt, "Edit Markdown")
+	clickTitleButton(t, tt, "Edit Markdown")
 	if d.Editor.CursorPos().Line != 40 {
 		t.Fatal("outline jump lost while entering editor")
 	}
 	d.Editor.GoTo(editor.Pos{Line: 180})
 	tt.Frame()
-	sidebarClick(t, tt, "Reading view")
+	clickTitleButton(t, tt, "Reading view")
 	heading, ok = tt.Find("Section 45")
 	if !ok || heading.Y < 32 || heading.Y > 540 {
 		t.Fatalf("lost edited section: %+v at %g", heading, d.pageScroll.Y)
 	}
 	tt.Scroll(450, 320, 0, -10000)
 	tt.Frame()
-	sidebarClick(t, tt, "Edit Markdown")
+	clickTitleButton(t, tt, "Edit Markdown")
 	if d.pageScroll.Y != 0 || d.Editor.CursorPos().Line != 0 {
 		t.Fatal("returning to the top left the caret off screen")
 	}

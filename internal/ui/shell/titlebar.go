@@ -65,15 +65,11 @@ func (a *App) renderTitleBar(c *ui.Context, d *TabDoc, p theme.Palette, height, 
 		}
 		bounds := ui.Rect{X: center - width/2, W: width, H: height}
 		a.titleName(c, d, p, name, bounds, room)
-		if reveal || d.Kind == KindMarkdown {
-			if !reveal {
-				// The view switch stays in the same spot when the other controls fade out.
-				right += 2 * (titleButton + titleGap)
-			}
+		if reveal {
 			actions := ui.Row(c.Key("title-accessories")).Absolute().Right(right).Top(0).Bottom(0).AlignItems(ui.Center).Gap(titleGap)
 			actions.Transition(ui.ElementTransition{Duration: 90 * time.Millisecond, Colors: true, Enter: &ui.Motion{}})
 			actions.Children(func() {
-				a.titleActions(c, d, p, shortcut && reveal, sidebar, reveal)
+				a.titleActions(c, d, p, shortcut, sidebar)
 			})
 		}
 	})
@@ -128,7 +124,7 @@ func (a *App) sidebarToggle(c *ui.Context, p theme.Palette) ui.Element {
 	return b
 }
 
-func (a *App) titleActions(c *ui.Context, d *TabDoc, p theme.Palette, shortcut, sidebar, reveal bool) {
+func (a *App) titleActions(c *ui.Context, d *TabDoc, p theme.Palette, shortcut, sidebar bool) {
 	countVisible := shortcut && d.Kind == KindMarkdown && d.MDMode != mdSource
 	var count ui.Element
 	if countVisible {
@@ -157,9 +153,6 @@ func (a *App) titleActions(c *ui.Context, d *TabDoc, p theme.Palette, shortcut, 
 			a.outlinePopoverOpen, a.wordCountOpen = false, false
 			d.toggleMarkdownReading()
 			c.Invalidate()
-		}
-		if !reveal {
-			return
 		}
 		dots = chromeButton(c.Key("title-outline"), p, "Outline").Width(titleButton).KeepFocus().HasPopup(ui.PopupTree)
 		if dots.Clicked() {

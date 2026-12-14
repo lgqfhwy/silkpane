@@ -158,7 +158,7 @@ func TestMarkdownVideo(t *testing.T) {
 	if !tt.HasText("Play A B.mp4") || d.MDMode != mdReading {
 		t.Fatal("video unavailable in reading view")
 	}
-	sidebarClick(t, tt, "Edit Markdown")
+	clickTitleButton(t, tt, "Edit Markdown")
 	for _, mode := range []int{0, 2, 1} {
 		d.MDMode = mode
 		tt.Frame()
