@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -20,15 +19,6 @@ const (
 func (d *TabDoc) editingMarkdown() bool {
 	return d != nil && d.Kind == KindMarkdown && d.MDMode != mdReading
 }
-
-var (
-	reMDEmphasis = regexp.MustCompile("(\\*\\*|\\*|`)([^*`]+)(\\*\\*|\\*|`)")
-	reMDLink     = regexp.MustCompile(`(\[)[^\]]+(\]\([^)]*\))`)
-	reMDHeading  = regexp.MustCompile(`^#{1,6} `)
-	reMDBullet   = regexp.MustCompile(`^\s*(-) `)
-	reMDTask     = regexp.MustCompile(`^\s*(- \[[ xX]\])`)
-	reMDQuote    = regexp.MustCompile(`^>\s?`)
-)
 
 func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 	st := doc.Editor
@@ -58,11 +48,12 @@ func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) 
 		st.LineHeight = leading
 		st.Theme = typoraEditorTheme(c.Theme(), pal)
 
-		rs, blocks := buildTyporaLivePreview(st, pal, a.markdownImages(doc), a.OpenPath)
-		st.SetReplacements(rs)
-		st.SetBlocks(blocks)
-		st.SetLineStyles(buildMarkdownLineStyles(st))
-		st.LineBackgrounds = nil
+		preview := markdownLivePreview(st, pal, a.markdownImages(doc), a.OpenPath)
+		st.SetReplacements(preview.replacements)
+		st.SetBlocks(preview.blocks)
+		st.SetLineStyles(preview.styles)
+		st.LineBackgrounds = preview.backgrounds
+		st.TextBackgrounds = preview.inlineCode
 		if doc.FocusMode {
 			start, end := st.CursorPos().Line, st.CursorPos().Line
 			for start > 0 && strings.TrimSpace(st.Buffer.Line(start-1)) != "" {
@@ -71,7 +62,7 @@ func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) 
 			for end+1 < st.Buffer.LineCount() && strings.TrimSpace(st.Buffer.Line(end+1)) != "" {
 				end++
 			}
-			st.LineBackgrounds = []editor.LineBackground{{First: start, Last: end, Color: pal.Accent.Alpha(.055)}}
+			st.LineBackgrounds = append(st.LineBackgrounds, editor.LineBackground{First: start, Last: end, Color: pal.Accent.Alpha(.055)})
 		}
 	} else {
 		st.LineNumbers = editor.LineNumbersOn
@@ -82,6 +73,7 @@ func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) 
 		st.LineHeight = 1.6
 		st.Theme = syntaxTheme(c, pal)
 		st.LineBackgrounds = nil
+		st.TextBackgrounds = nil
 
 		st.SetReplacements(nil)
 		st.SetBlocks(nil)
@@ -108,93 +100,7 @@ func (a *App) renderMarkdownView(c *ui.Context, doc *TabDoc, pal theme.Palette) 
 	}
 }
 
-func buildTyporaLivePreview(st *editor.State, pal theme.Palette, images *markdownImages, open func(string)) ([]editor.Replacement, []editor.Block) {
-	b := st.Buffer
-	carets := map[int]bool{}
-	for _, s := range st.Selections() {
-		for line := b.Pos(s.Start()).Line; line <= b.Pos(s.End()).Line; line++ {
-			carets[line] = true
-		}
-	}
-
-	var out []editor.Replacement
-	var blocks []editor.Block
-	var fence string
-	for i := 0; i < b.LineCount(); i++ {
-		line := b.Line(i)
-		trimmed := strings.TrimSpace(line)
-		if fence != "" {
-			if strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, fence[:1]) == "" {
-				fence = ""
-			}
-			continue
-		}
-		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
-			fence = trimmed[:len(trimmed)-len(strings.TrimLeft(trimmed, trimmed[:1]))]
-			continue
-		}
-		start := b.Offset(editor.Pos{Line: i})
-
-		// Render GFM tables cleanly inline when caret is outside the table.
-		if strings.HasPrefix(line, "|") {
-			last, touched := i, carets[i]
-			for last+1 < b.LineCount() && strings.HasPrefix(b.Line(last+1), "|") {
-				last++
-				touched = touched || carets[last]
-			}
-			if !touched && last > i {
-				endOff := b.Len()
-				if last+1 < b.LineCount() {
-					endOff = b.Offset(editor.Pos{Line: last + 1})
-				}
-				out = append(out, editor.Replacement{Start: start, End: endOff})
-				blocks = append(blocks, mdTableBlock(b, i, last, pal))
-			}
-			i = last
-			continue
-		}
-		if carets[i] {
-			continue
-		}
-		if strings.HasPrefix(trimmed, "![") && !strings.HasPrefix(line, "    ") && !strings.HasPrefix(line, "\t") {
-			if dest := images.destination(trimmed); dest != "" {
-				out = append(out, editor.Replacement{Start: start, End: start + len(line)})
-				blocks = append(blocks, images.block(i, trimmed, dest, open))
-				continue
-			}
-		}
-		if m := reMDHeading.FindStringIndex(line); m != nil {
-			out = append(out, editor.Replacement{Start: start, End: start + m[1]})
-		}
-		if m := reMDQuote.FindStringIndex(line); m != nil {
-			out = append(out, editor.Replacement{Start: start, End: start + m[1], Text: "│ "})
-		}
-		if m := reMDTask.FindStringSubmatchIndex(line); m != nil {
-			out = append(out, mdTaskCheckbox(st, start+m[2], start+m[3], pal))
-		} else if m := reMDBullet.FindStringSubmatchIndex(line); m != nil {
-			out = append(out, editor.Replacement{Start: start + m[2], End: start + m[3], Text: "•"})
-		}
-		for _, m := range reMDEmphasis.FindAllStringSubmatchIndex(line, -1) {
-			if line[m[2]:m[3]] == line[m[6]:m[7]] {
-				out = append(out,
-					editor.Replacement{Start: start + m[2], End: start + m[3]},
-					editor.Replacement{Start: start + m[6], End: start + m[7]},
-				)
-			}
-		}
-		for _, m := range reMDLink.FindAllStringSubmatchIndex(line, -1) {
-			out = append(out,
-				editor.Replacement{Start: start + m[2], End: start + m[3]},
-				editor.Replacement{Start: start + m[4], End: start + m[5]},
-			)
-		}
-	}
-	return out, blocks
-}
-
-func mdTaskCheckbox(st *editor.State, start, end int, pal theme.Palette) editor.Replacement {
-	seg := st.Buffer.Slice(start, end)
-	done := strings.Contains(seg, "x") || strings.Contains(seg, "X")
+func mdTaskCheckbox(st *editor.State, start, end int, done bool, pal theme.Palette) editor.Replacement {
 	mark := "☐"
 	if done {
 		mark = "☑"
@@ -224,69 +130,6 @@ func mdTaskCheckbox(st *editor.State, start, end int, pal theme.Palette) editor.
 			})
 		},
 	}
-}
-
-func mdTableBlock(b *editor.Buffer, first, last int, pal theme.Palette) editor.Block {
-	var rows [][]string
-	for i := first; i <= last; i++ {
-		if i == first+1 {
-			continue
-		}
-		cells := strings.Split(strings.Trim(strings.TrimSpace(b.Line(i)), "|"), "|")
-		for j := range cells {
-			cells[j] = strings.TrimSpace(cells[j])
-		}
-		rows = append(rows, cells)
-	}
-	h := float32(len(rows))*32 + 12
-	return editor.Block{
-		Line:   first,
-		Height: h,
-		Label:  "Markdown Table",
-		Content: func(c *ui.Context, e ui.Element, _ editor.Block) {
-			e.Padding(6, 0).Children(func() {
-				ui.Column(c).FillWidth().Border(1, pal.Border).Radius(8).Background(pal.PaperBg).Children(func() {
-					for ri, row := range rows {
-						r := ui.Row(c.Key(ri)).Padding(6, 12).FillWidth()
-						if ri == 0 {
-							r.Background(pal.HeaderBg).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border)
-						} else if ri < len(rows)-1 {
-							r.BorderWidth(0, 0, 1, 0).BorderColor(pal.GridLine)
-						}
-						r.Children(func() {
-							for ci, cell := range row {
-								txt := ui.Text(c.Key(ci), cell).Grow(1).Width(0).FontSize(13.5).TextColor(pal.Text)
-								if ri == 0 {
-									txt.Bold()
-								}
-							}
-						})
-					}
-				})
-			})
-		},
-	}
-}
-
-func buildMarkdownLineStyles(st *editor.State) []editor.LineStyle {
-	b := st.Buffer
-	var out []editor.LineStyle
-	fenced := false
-	for i := 0; i < b.LineCount(); i++ {
-		line := b.Line(i)
-		if strings.HasPrefix(strings.TrimSpace(line), "```") {
-			fenced = !fenced
-		}
-		if !fenced {
-			if m := reMDHeading.FindString(line); m != "" {
-				lvl := len(m) - 1
-				sz := headingSizes[lvl-1]
-				out = append(out, editor.LineStyle{Line: i, Font: ui.Font{Size: sz, Weight: 700}, LineHeight: 1.5})
-			}
-		}
-	}
-
-	return out
 }
 
 func typoraEditorTheme(base *ui.Theme, pal theme.Palette) *editor.Theme {
