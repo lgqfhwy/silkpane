@@ -206,7 +206,7 @@ func TestMarkdownImagePreview(t *testing.T) {
 	}
 	a.CloseActiveTab()
 	awaitSidebar(t, tt, func() bool { _, ok := tt.Find("Open Rose (1).png"); return ok })
-	sidebarClick(t, tt, "Edit Markdown")
+	clickTitleButton(t, tt, "Edit Markdown")
 	if len(d.Editor.Blocks()) != 2 {
 		t.Fatalf("expected two rendered images, got %d blocks", len(d.Editor.Blocks()))
 	}
