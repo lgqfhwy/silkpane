@@ -20,7 +20,7 @@ func TestSaveBeforeClosing(t *testing.T) {
 	a.OpenPath(path)
 	d := a.activeDoc()
 	tt := ui.NewTester(a.View, 840, 540)
-	sidebarClick(t, tt, "Edit Markdown")
+	clickTitleButton(t, tt, "Edit Markdown")
 	sidebarClick(t, tt, "Code editor")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("revised")
