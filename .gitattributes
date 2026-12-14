@@ -1,0 +1,4 @@
+# Preserve fixture bytes, including BOMs, CRLF and PDF object offsets.
+testdata/** -text
+testdata/**/*.pdf binary
+testdata/excel/quoted.csv whitespace=cr-at-eol
