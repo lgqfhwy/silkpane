@@ -342,6 +342,7 @@ func TestSidebarSwitchSavesEdits(t *testing.T) {
 			awaitSidebar(t, tt, func() bool { return a.files.root.Loaded })
 			sidebarClick(t, tt, "first.md")
 			first := a.activeDoc()
+			sidebarClick(t, tt, "Edit Markdown")
 			const edits = "Keep these edits — café\n"
 			first.Editor.Insert(edits)
 			tt.Frame()
@@ -706,7 +707,8 @@ func TestSidebarOutlineAndFileViews(t *testing.T) {
 	}
 	tt.Move(90, 160)
 	sidebarClick(t, tt, "Switch to Outline")
-	if tt.HasText("FILES") || !tt.HasText("OUTLINE") || !tt.HasText("First") || tt.HasText("Fenced example") {
+	_, fenced := tt.AccessByRole(ui.RoleTreeItem, "Fenced example")
+	if tt.HasText("FILES") || !tt.HasText("OUTLINE") || !tt.HasText("First") || fenced {
 		t.Fatal("outline does not reflect document headings")
 	}
 	sidebarClick(t, tt, "Destination")
@@ -714,6 +716,10 @@ func TestSidebarOutlineAndFileViews(t *testing.T) {
 	if st.Buffer.Line(st.CursorPos().Line) != "## Destination" {
 		t.Fatal("heading click failed to reveal its source line")
 	}
+	if a.activeDoc().MDMode != mdReading || a.activeDoc().pageScroll.Y <= 0 {
+		t.Fatal("reader did not scroll to the heading")
+	}
+	sidebarClick(t, tt, "Edit Markdown")
 	checkHeadingInViewport(t, tt, a.activeDoc())
 	st.GoTo(editor.Pos{})
 	st.Insert("# New heading\n")
@@ -721,6 +727,7 @@ func TestSidebarOutlineAndFileViews(t *testing.T) {
 	if !tt.HasText("New heading") {
 		t.Fatal("outline did not update after edit")
 	}
+	tt.Move(90, 160)
 	sidebarClick(t, tt, "Switch to Files")
 	sidebarClick(t, tt, "src")
 	awaitSidebar(t, tt, func() bool { return tt.HasText("nested") })
@@ -849,9 +856,10 @@ func TestMarkdownTitleAccessories(t *testing.T) {
 	tt.Move(550, 13)
 	checkGroup(true)
 	count, _ := tt.Find(controls[0])
+	book, _ := tt.Find("Reading view")
 	outline, _ := tt.Find(controls[1])
 	toggle, _ := tt.Find(controls[2])
-	if !tt.HasText("1,248 Words") || count.X+count.W+6 != outline.X || outline.X+24+6 != toggle.X || toggle.X+24 != 1100-14 {
+	if !tt.HasText("1,248 Words") || count.X+count.W+6 != book.X || book.X+24+6 != outline.X || outline.X+24+6 != toggle.X || toggle.X+24 != 1100-14 {
 		t.Fatalf("titlebar accessories %+v %+v %+v", count, outline, toggle)
 	}
 	sidebarClick(t, tt, controls[0])
@@ -917,7 +925,7 @@ func TestMarkdownTitleAccessories(t *testing.T) {
 		t.Fatal("source mode lost the sidebar action")
 	}
 	exit, ok := tt.AccessByRole(ui.RoleButton, "Exit Source Code Mode")
-	if !ok || exit.Description != "Exit Source Code Mode (⌘/)" || exit.Bounds.X+exit.Bounds.W != outline.X-6 {
+	if !ok || exit.Description != "Exit Source Code Mode (⌘/)" || exit.Bounds.X+exit.Bounds.W != book.X-6 {
 		t.Fatalf("source mode exit %+v", exit)
 	}
 	sidebarClick(t, tt, "Exit Source Code Mode")
@@ -1230,6 +1238,9 @@ func TestWorkspaceMenuSortAndRecentLocations(t *testing.T) {
 	if a.activeDoc() == nil || a.activeDoc().Path != filepath.Join(dir, "Untitled.md") {
 		t.Fatal("menu did not create a file in the active workspace")
 	}
+	if a.activeDoc().MDMode != mdLive || a.activeDoc().Editor.ReadOnly {
+		t.Fatal("new workspace Markdown did not open for editing")
+	}
 }
 
 func TestOutlineSearchAndCaretMarker(t *testing.T) {
@@ -1270,7 +1281,12 @@ func TestOutlineSearchAndCaretMarker(t *testing.T) {
 	if !a.outlineOpen || !tt.Focused("Search outline") {
 		t.Fatal("outline search switched modes or lost focus")
 	}
-	for _, label := range []string{"First", "Second", "Case Sensitive", "Whole Word", "RegExp", "OUTLINE"} {
+	for _, label := range []string{"First", "Second"} {
+		if _, ok := tt.AccessByRole(ui.RoleTreeItem, label); ok {
+			t.Fatalf("%s visible in filtered outline", label)
+		}
+	}
+	for _, label := range []string{"Case Sensitive", "Whole Word", "RegExp", "OUTLINE"} {
 		if _, ok := tt.Find(label); ok {
 			t.Fatalf("%s visible in filtered outline", label)
 		}
@@ -1321,21 +1337,26 @@ func TestMarkdownFooterOverlayGeometry(t *testing.T) {
 
 func TestFullWidthDocumentScrolling(t *testing.T) {
 	const w, h = 1360, 580
-	for _, mode := range []string{"Live", "Source"} {
+	for _, mode := range []string{"Reading", "Live", "Source"} {
 		t.Run(mode, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "notes.md")
-			if err := os.WriteFile(path, []byte(strings.Repeat("A paragraph.\n", 160)), 0644); err != nil {
+			if err := os.WriteFile(path, []byte(strings.Repeat("A paragraph.\n\n", 80)), 0644); err != nil {
 				t.Fatal(err)
 			}
 			app := NewApp()
 			app.OpenPath(path)
 			tt := ui.NewTester(app.View, w, h)
+			column := "Markdown reader"
+			if mode != "Reading" {
+				sidebarClick(t, tt, "Edit Markdown")
+				column = "Code editor"
+			}
 			if mode == "Source" {
 				tt.Key(ui.Cmd, ui.KeySlash)
 			}
 			doc := app.activeDoc()
 			body, _ := tt.Find("Document area")
-			start, _ := tt.Find("Code editor")
+			start, _ := tt.Find(column)
 			if start.X != (w-readingWidth)/2 || start.W != readingWidth || start.Y != body.Y+24 {
 				t.Fatalf("writing column %+v in viewport %+v", start, body)
 			}
@@ -1355,7 +1376,7 @@ func TestFullWidthDocumentScrolling(t *testing.T) {
 				t.Fatalf("right-margin wheel left the editor at %v (before %v)", got, afterDrag)
 			}
 			tt.Scroll(w-100, body.Y+200, 0, 20000)
-			end, _ := tt.Find("Code editor")
+			end, _ := tt.Find(column)
 			if gap := body.Y + body.H - end.Y - end.H; gap != 100 {
 				t.Fatalf("bottom scroll cushion = %v, want 100", gap)
 			}

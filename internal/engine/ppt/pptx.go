@@ -226,7 +226,7 @@ func NewDeck() *Deck {
 		SlideH: StageH,
 		NextID: 1,
 	}
-	d.AddSlide("Untitled Presentation", "Click to edit subtitle or press ⌘K to add shapes")
+	d.AddSlide("Untitled Presentation", "Double-click to edit subtitle")
 	d.Dirty = false
 	return d
 }
@@ -507,7 +507,7 @@ func NewSampleDeck() *Deck {
 			{ID: d.allocID(), Kind: ShapeText, X: 68, Y: 52, W: 820, H: 60, Text: "Three Pillars of Engineering", FontSize: 34, Bold: true, TextRGB: [3]uint8{17, 24, 39}},
 			{ID: d.allocID(), Kind: ShapeRoundRect, X: 68, Y: 150, W: 256, H: 290, HasFill: true, FillRGB: [3]uint8{248, 250, 252}, HasStroke: true, StrokeRGB: [3]uint8{226, 232, 240}, Text: "⚡ Ultra Fast\n\n< 80 ms cold boot\n120 fps Metal/D3D11\n0.0% idle CPU", FontSize: 18, TextRGB: [3]uint8{30, 41, 59}},
 			{ID: d.allocID(), Kind: ShapeRoundRect, X: 352, Y: 150, W: 256, H: 290, HasFill: true, FillRGB: [3]uint8{248, 250, 252}, HasStroke: true, StrokeRGB: [3]uint8{226, 232, 240}, Text: "🪶 Minimal Binary\n\nPure Go CGO=0\nZero Chromium bloat\n0 MB OS PDF engine", FontSize: 18, TextRGB: [3]uint8{30, 41, 59}},
-			{ID: d.allocID(), Kind: ShapeRoundRect, X: 636, Y: 150, W: 256, H: 290, HasFill: true, FillRGB: [3]uint8{248, 250, 252}, HasStroke: true, StrokeRGB: [3]uint8{226, 232, 240}, Text: "✨ Typora Calm\n\nZero Ribbon noise\n⌘K Command Palette\n8 native file formats", FontSize: 18, TextRGB: [3]uint8{30, 41, 59}},
+			{ID: d.allocID(), Kind: ShapeRoundRect, X: 636, Y: 150, W: 256, H: 290, HasFill: true, FillRGB: [3]uint8{248, 250, 252}, HasStroke: true, StrokeRGB: [3]uint8{226, 232, 240}, Text: "✨ Typora Calm\n\nZero Ribbon noise\nMarkdown reading view\n8 native file formats", FontSize: 18, TextRGB: [3]uint8{30, 41, 59}},
 		},
 	}
 	d.Slides = []*Slide{s1, s2}

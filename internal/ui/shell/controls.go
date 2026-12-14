@@ -46,19 +46,38 @@ func (a *App) svgMenu(m *ui.Menu, d *TabDoc) {
 	}
 }
 
-func (a *App) viewMenu(m *ui.Menu, d *TabDoc) {
+func (d *TabDoc) hasMoreActions() bool {
+	switch d.Kind {
+	case KindImage:
+		return pictureExt(d.Path) == "svg" || d.picture != nil && d.picture.src != nil
+	case KindVideo:
+		return isVideoPath(d.Path)
+	case KindPDF:
+		_, total := d.pdfPages()
+		return total > 0 || d.hasOutline()
+	}
+	return d.Kind != KindMarkdown
+}
+
+func (a *App) viewMenu(m *ui.Menu, d *TabDoc, hasItems bool) {
+	section := func() {
+		if hasItems {
+			m.Separator()
+		}
+		hasItems = true
+	}
 	if d.Kind == KindVideo && isVideoPath(d.Path) {
-		m.Separator()
+		section()
 		if m.Item("Open in default player").Chosen() {
 			a.externalVideo(d)
 		}
 	}
 	if (d.Kind == KindImage || d.Kind == KindCode && d.Editor != nil) && pictureExt(d.Path) == "svg" {
-		m.Separator()
+		section()
 		a.svgMenu(m, d)
 	}
 	if d.Kind == KindCode {
-		m.Separator()
+		section()
 		if m.Item(changeLanguage).Trailing(d.CodeLang).Chosen() {
 			a.chooseLanguage(d)
 		}
@@ -67,19 +86,16 @@ func (a *App) viewMenu(m *ui.Menu, d *TabDoc) {
 		}
 	}
 	if d.Kind == KindPPT {
-		m.Separator()
+		section()
 		if m.Item("New Slide").Chosen() {
 			d.addSlide()
 		}
 	}
 	if d.hasOutline() {
-		m.Separator()
+		section()
 		if m.Item("Document Navigation").Chosen() {
 			a.showOutlineSidebar()
 		}
-	}
-	if m.Item("Command Palette…").Shortcut(ui.Cmd, ui.KeyK).Chosen() {
-		a.OpenPalette()
 	}
 }
 
@@ -121,6 +137,7 @@ func (a *App) slideMenuItem(m *ui.Menu, d *TabDoc) {
 
 // Non-Markdown documents also expose their title bar shortcuts in More.
 func (a *App) moreMenu(m *ui.Menu, d *TabDoc) {
+	hasItems := false
 	tools := func(label string) {
 		if m.Item(label).Checked(d.tools).Chosen() {
 			d.toggleTools()
@@ -128,6 +145,7 @@ func (a *App) moreMenu(m *ui.Menu, d *TabDoc) {
 	}
 	switch d.Kind {
 	case KindWord, KindExcel:
+		hasItems = true
 		if d.Kind == KindWord && m.Item("Word Count").Chosen() {
 			a.wordCountOpen = true
 		}
@@ -136,6 +154,7 @@ func (a *App) moreMenu(m *ui.Menu, d *TabDoc) {
 			a.SaveActive(true)
 		}
 	case KindPPT:
+		hasItems = true
 		if m.Item("Present").Chosen() {
 			d.present()
 		}
@@ -143,6 +162,7 @@ func (a *App) moreMenu(m *ui.Menu, d *TabDoc) {
 		tools("Insert")
 	case KindPDF:
 		if _, n := d.pdfPages(); n > 0 {
+			hasItems = true
 			if m.Item("Pages").Checked(a.showSidebar && a.outlineOpen).Chosen() {
 				a.togglePages()
 			}
@@ -153,13 +173,14 @@ func (a *App) moreMenu(m *ui.Menu, d *TabDoc) {
 		}
 	case KindImage:
 		if v := d.picture; v != nil && v.src != nil {
+			hasItems = true
 			a.zoomMenu(m, "Actual Pixels", "Fit to Window")
 			if m.Item("Transparency Grid").Checked(v.grid).Chosen() {
 				v.grid = !v.grid
 			}
 		}
 	}
-	a.viewMenu(m, d)
+	a.viewMenu(m, d, hasItems)
 }
 
 func (a *App) zoomMenu(m *ui.Menu, actual, fit string) {

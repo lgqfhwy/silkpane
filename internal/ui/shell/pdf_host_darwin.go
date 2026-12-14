@@ -45,7 +45,10 @@ const (
 			(1 << nsEventTypeKeyUp),
 	)
 
-	nsModCmdCtrlOpt = uintptr((1 << 18) | (1 << 19) | (1 << 20)) // Control | Option | Command
+	nsModShift      = uintptr(1 << 17)
+	nsModCmd        = uintptr(1 << 20)
+	nsModCmdCtrlOpt = nsModCmd | (1 << 18) | (1 << 19)
+	vkK             = uint16(0x28)
 	vkSpace         = uint16(49)
 )
 
@@ -330,6 +333,7 @@ type pdfHost struct {
 	active       *nativePDFDoc
 	docID        int
 	onUpdate     func()
+	openPalette  func()
 	attaching    bool
 	pageObs      objc.ID
 	scaleObs     objc.ID
@@ -505,13 +509,15 @@ func (h *pdfHost) handlePanEvent(ev objc.ID) objc.ID {
 		return ev
 	}
 
-	// Space key toggles temporary hand-pan only while PDFView owns first responder (never steals search/palette typing).
+	// PDFKit receives keys directly while it owns first responder. Keep
+	// Cmd+K working there without a visible native menu accelerator.
 	if evType == nsEventTypeKeyDown || evType == nsEventTypeKeyUp {
-		if uint16(objc.Send[int](ev, pdfSels[sKeyCode])) != vkSpace {
+		key := uint16(objc.Send[int](ev, pdfSels[sKeyCode]))
+		if key != vkSpace && key != vkK {
 			return ev
 		}
 		if evType == nsEventTypeKeyUp {
-			if h.spacePan {
+			if key == vkSpace && h.spacePan {
 				h.spacePan = false
 				if !h.dragging {
 					pdfSetCursor(sArrowCursor)
@@ -520,12 +526,20 @@ func (h *pdfHost) handlePanEvent(ev objc.ID) objc.ID {
 			}
 			return ev
 		}
-		if uintptr(objc.Send[int](ev, pdfSels[sModifierFlags]))&nsModCmdCtrlOpt != 0 {
-			return ev
-		}
 		fr := win.Send(pdfSels[sFirstResponder])
 		viewCls := objc.GetClass("NSView")
 		if fr == 0 || viewCls == 0 || !objc.Send[bool](fr, pdfSels[sIsKindOfClass], viewCls) || !objc.Send[bool](fr, pdfSels[sIsDescendantOf], h.view) {
+			return ev
+		}
+		mods := uintptr(objc.Send[int](ev, pdfSels[sModifierFlags]))
+		if key == vkK {
+			if mods&(nsModCmdCtrlOpt|nsModShift) == nsModCmd && h.openPalette != nil {
+				h.openPalette()
+				return 0
+			}
+			return ev
+		}
+		if mods&nsModCmdCtrlOpt != 0 {
 			return ev
 		}
 		h.spacePan = true
@@ -947,6 +961,9 @@ func (h *pdfHost) goPage(i int) {
 func (a *App) renderNativePDFView(c *ui.Context) {
 	ui.NativeView(c.Key("pdf-native"), &a.pdfHost).Grow(1).FillWidth()
 	h := &a.pdfHost
+	if h.openPalette == nil {
+		h.openPalette = a.OpenPalette
+	}
 	if !h.restoreAt.IsZero() {
 		if delay := time.Until(h.restoreAt); delay > 0 {
 			c.After(delay)

@@ -56,6 +56,7 @@ func TestVideoTab(t *testing.T) {
 	d.video.player = p
 	tt := ui.NewTester(a.View, 900, 550)
 	tt.Frame()
+	checkDocumentMenus(t, tt)
 	tt.Key(0, ui.KeySpace)
 	if p.Playing() {
 		t.Fatal("space did not pause")
@@ -154,6 +155,10 @@ func TestMarkdownVideo(t *testing.T) {
 	if err != nil || resolved != want {
 		t.Fatal(resolved, err)
 	}
+	if !tt.HasText("Play A B.mp4") || d.MDMode != mdReading {
+		t.Fatal("video unavailable in reading view")
+	}
+	sidebarClick(t, tt, "Edit Markdown")
 	for _, mode := range []int{0, 2, 1} {
 		d.MDMode = mode
 		tt.Frame()

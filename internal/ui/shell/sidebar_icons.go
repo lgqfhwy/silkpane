@@ -18,6 +18,8 @@ const (
 	iconSidebar
 	iconEllipsis
 	iconPinOutline
+	iconPencil
+	iconBook
 )
 
 func sidebarIcon(c *ui.Context, icon sidebarGlyph, ink ui.Color) {
@@ -45,6 +47,18 @@ func sidebarIcon(c *ui.Context, icon sidebarGlyph, ink ui.Color) {
 	ui.Box(c).Size(w, h).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
 		x, y := r.X, r.Y
 		switch icon {
+		case iconPencil:
+			p.StrokePolyline([][2]float32{
+				{x + 1, y + 13}, {x + 1.8, y + 9.5}, {x + 10.4, y + 0.9}, {x + 13.1, y + 3.6}, {x + 4.5, y + 12.2}, {x + 1, y + 13},
+			}, 1.2, ink)
+			p.Line(x+8.6, y+2.7, x+11.3, y+5.4, 1.2, ink)
+		case iconBook:
+			p.StrokePolyline([][2]float32{
+				{x + 7, y + 12.5}, {x + 4.5, y + 11.5}, {x + 0.6, y + 11.5}, {x + 0.6, y + 1.5},
+				{x + 4.5, y + 1.5}, {x + 7, y + 2.5}, {x + 9.5, y + 1.5}, {x + 13.4, y + 1.5},
+				{x + 13.4, y + 11.5}, {x + 9.5, y + 11.5}, {x + 7, y + 12.5},
+			}, 1.1, ink)
+			p.Line(x+7, y+2.5, x+7, y+12.5, 1.1, ink)
 		case iconOutline:
 			for i := 0; i < 3; i++ {
 				dy := y + float32(i)*4.5

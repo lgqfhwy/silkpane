@@ -2,6 +2,7 @@ package shell
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -88,7 +89,16 @@ func (d *TabDoc) officeMatches() []officeMatch {
 		return nil
 	}
 	var matches []officeMatch
-	if d.WordRT != nil {
+	if d.Kind == KindMarkdown && d.mdImages != nil {
+		// Keep byte offsets in the original source even when case folding changes length.
+		re, err := regexp.Compile("(?i)" + regexp.QuoteMeta(d.FindQuery))
+		if err != nil {
+			return nil
+		}
+		for _, hit := range re.FindAllStringIndex(d.mdImages.source, -1) {
+			matches = append(matches, officeMatch{start: hit[0], end: hit[1]})
+		}
+	} else if d.WordRT != nil {
 		text := strings.ToLower(d.WordRT.Text().String())
 		size := utf8.RuneCountInString(q)
 		offset := 0
@@ -166,7 +176,9 @@ func (a *App) officeFind(c *ui.Context, d *TabDoc, p theme.Palette) {
 					d.hit = (d.hit + n + direction) % n
 				}
 				m := matches[d.hit]
-				if d.WordRT != nil {
+				if d.Kind == KindMarkdown {
+					d.revealMarkdownOffset(m.start)
+				} else if d.WordRT != nil {
 					d.WordRT.SetSelection(m.start, m.end)
 					text := d.WordRT.Text()
 					base, _ := text.ParagraphRange(m.start)

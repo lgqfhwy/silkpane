@@ -114,7 +114,6 @@ func main() {
 			{
 				Label: "View",
 				Submenu: []*mygo.MenuItem{
-					{Label: "Command Palette", Accelerator: "CmdOrCtrl+K", Click: on(app.OpenPalette)},
 					{Label: "Toggle Sidebar", Accelerator: "CmdOrCtrl+Shift+L", Click: on(app.ToggleSidebar)},
 					{Label: "Search Files", Accelerator: "CmdOrCtrl+Shift+F", Click: on(app.ToggleFileSearch)},
 					sep(),

@@ -16,17 +16,23 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
-// MyGo caches each image URL in Options. Live and split preview share the
+type markdownThumbnail struct {
+	path string
+	src  ui.ImageSource
+}
+
+// MyGo caches each image URL in Options. All Markdown views share the
 // same options until the document changes location or leaves the screen.
 type markdownImages struct {
 	root, dir string
 	ctx       context.Context
 	cancel    context.CancelFunc
 	options   uimarkdown.Options
-	loaded    sync.Map // destination -> local path, only after successful decoding
+	loaded    sync.Map // destination -> markdownThumbnail after successful decoding
 	loadMu    sync.Mutex
 	pixels    int64
 	version   uint64
+	source    string
 	lines     map[string]string
 	preview   *markdownVideo
 }
@@ -50,20 +56,36 @@ func (a *App) markdownImages(d *TabDoc) *markdownImages {
 		m.options.WrapCode = true
 		if dir != "" {
 			m.options.LoadImage = m.load
-			m.options.Block = func(c *ui.Context, md *parser.Document, i int) bool {
-				dest := standaloneImage(md, i)
-				if rel := m.videoPath(dest); rel != "" {
-					m.videoBlock(c, i, rel, a.OpenPath)
+		}
+		m.options.Block = func(c *ui.Context, md *parser.Document, i int) bool {
+			if d.MDMode == mdReading {
+				d.markReaderBlock(c, md, i)
+			}
+			dest := standaloneImage(md, i)
+			if rel := m.videoPath(dest); rel != "" {
+				m.videoBlock(c, i, rel, a.OpenPath)
+				return true
+			}
+			if dest != "" && d.MDMode == mdReading {
+				if loaded, ok := m.loaded.Load(dest); ok {
+					thumb := loaded.(markdownThumbnail)
+					button := imageButton(c, thumb.path, a.OpenPath)
+					button.Children(func() {
+						w, h := ui.ImageSize(thumb.src)
+						ui.Image(c, thumb.src).AspectRatio(w / h).MaxWidthPercent(100).Radius(4).
+							Label(parser.PlainText(md.Inlines(i)[1:]))
+					})
 					return true
 				}
-				return false
 			}
+			return false
 		}
 		d.mdImages = m
 	}
 	if v := d.Editor.Buffer.Version(); v != m.version {
 		m.stopVideo()
 		clear(m.lines)
+		m.source = ""
 		m.version = v
 	}
 	return m
@@ -108,12 +130,15 @@ func (m *markdownImages) load(dest string) (ui.ImageSource, error) {
 		return nil, err
 	}
 	w, h := ui.ImageSize(src)
+	if w <= 0 || h <= 0 {
+		return nil, os.ErrInvalid
+	}
 	cost := max(int64(w*h), 128*128)
 	if _, svg := src.(*ui.SVG); svg {
 		cost = 512 * 512
 	}
 	m.pixels += cost
-	m.loaded.Store(dest, filepath.Join(m.root, path))
+	m.loaded.Store(dest, markdownThumbnail{filepath.Join(m.root, path), src})
 	return src, nil
 }
 
@@ -141,6 +166,18 @@ func standaloneImage(d *parser.Document, i int) string {
 	return ""
 }
 
+func imageButton(c *ui.Context, path string, open func(string)) ui.Element {
+	b := ui.ButtonBase(c).KeepFocus().AlignSelf(ui.Start).MaxWidthPercent(100)
+	if path == "" {
+		return b.Disabled(true)
+	}
+	b.Cursor(ui.CursorPointer).Label("Open " + filepath.Base(path))
+	if b.Clicked() {
+		open(path)
+	}
+	return b
+}
+
 func (m *markdownImages) block(i int, line, dest string, open func(string)) editor.Block {
 	if rel := m.videoPath(dest); rel != "" {
 		return editor.Block{Line: i, Height: 40, Label: "Inline video", Interactive: true, Content: func(c *ui.Context, e ui.Element, _ editor.Block) {
@@ -151,19 +188,13 @@ func (m *markdownImages) block(i int, line, dest string, open func(string)) edit
 		e.Children(func() {
 			// Let the surrounding button own clicks instead of the nested
 			// Markdown view's selection handler.
-			b := ui.ButtonBase(c).KeepFocus().AlignSelf(ui.Start).MaxWidthPercent(100)
-			b.Children(func() {
+			var path string
+			if loaded, ok := m.loaded.Load(dest); ok {
+				path = loaded.(markdownThumbnail).path
+			}
+			imageButton(c, path, open).Children(func() {
 				uimarkdown.View(c, line, &m.options).MaxWidthPercent(100).IgnoreInput(true)
 			})
-			if loaded, ok := m.loaded.Load(dest); ok {
-				path := loaded.(string)
-				b.Cursor(ui.CursorPointer).Label("Open " + filepath.Base(path))
-				if b.Clicked() {
-					open(path)
-				}
-			} else {
-				b.Disabled(true)
-			}
 		})
 	}}
 }
