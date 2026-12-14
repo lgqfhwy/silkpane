@@ -50,14 +50,19 @@ func sidebarClick(t *testing.T, tt *ui.Tester, label string) {
 	tt.Frame()
 }
 
-func chooseTitleAction(t *testing.T, tt *ui.Tester, action string) {
+func clickTitleButton(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	bar, ok := tt.Find("Document title bar")
 	if !ok {
 		t.Fatal("missing title bar")
 	}
-	tt.Move(bar.X+bar.W/2, bar.H/2)
-	sidebarClick(t, tt, "More")
+	tt.Move(bar.X+bar.W/2, bar.Y+bar.H/2)
+	sidebarClick(t, tt, label)
+}
+
+func chooseTitleAction(t *testing.T, tt *ui.Tester, action string) {
+	t.Helper()
+	clickTitleButton(t, tt, "More")
 	if err := tt.ChooseMenuItem(action); err != nil {
 		t.Fatalf("choose %q from %v: %v", action, tt.Menu(), err)
 	}
@@ -342,7 +347,7 @@ func TestSidebarSwitchSavesEdits(t *testing.T) {
 			awaitSidebar(t, tt, func() bool { return a.files.root.Loaded })
 			sidebarClick(t, tt, "first.md")
 			first := a.activeDoc()
-			sidebarClick(t, tt, "Edit Markdown")
+			clickTitleButton(t, tt, "Edit Markdown")
 			const edits = "Keep these edits — café\n"
 			first.Editor.Insert(edits)
 			tt.Frame()
@@ -719,7 +724,7 @@ func TestSidebarOutlineAndFileViews(t *testing.T) {
 	if a.activeDoc().MDMode != mdReading || a.activeDoc().pageScroll.Y <= 0 {
 		t.Fatal("reader did not scroll to the heading")
 	}
-	sidebarClick(t, tt, "Edit Markdown")
+	clickTitleButton(t, tt, "Edit Markdown")
 	checkHeadingInViewport(t, tt, a.activeDoc())
 	st.GoTo(editor.Pos{})
 	st.Insert("# New heading\n")
@@ -842,7 +847,7 @@ func TestMarkdownTitleAccessories(t *testing.T) {
 	a.openTextTab("Plan.md", KindMarkdown, src)
 	doc := a.activeDoc()
 	tt := ui.NewTester(a.View, 1100, 600)
-	controls := []string{"Word Count", "Outline", "Toggle sidebar"}
+	controls := []string{"Word Count", "Outline", "Toggle sidebar", "Reading view"}
 	checkGroup := func(visible bool) {
 		t.Helper()
 		for _, label := range controls {
@@ -1348,7 +1353,7 @@ func TestFullWidthDocumentScrolling(t *testing.T) {
 			tt := ui.NewTester(app.View, w, h)
 			column := "Markdown reader"
 			if mode != "Reading" {
-				sidebarClick(t, tt, "Edit Markdown")
+				clickTitleButton(t, tt, "Edit Markdown")
 				column = "Code editor"
 			}
 			if mode == "Source" {
