@@ -1,0 +1,27 @@
+name: Tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: make test
+        env:
+          AUDIT_DIR: ${{ runner.temp }}/audit
+          COMPARE_PPTX: ${{ github.workspace }}/testdata/powerpoint/two-slides.pptx
+          COMPARE_OUT_DIR: ${{ runner.temp }}/slides
