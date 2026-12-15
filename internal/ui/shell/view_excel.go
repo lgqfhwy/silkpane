@@ -287,9 +287,6 @@ func (a *App) renderExcelView(c *ui.Context, d *TabDoc, pal theme.Palette) {
 				actions := []string{"↶", "↷", "B", "I", "L", "C", "R", "Text ▾", "Fill ▾", "Fmt ▾", "Merge", "+Row", "−Row", "+Col", "−Col", "∑ Sum", "A→Z", "Z→A", "Freeze", "Copy MD"}
 				if csv {
 					actions = []string{"↶", "↷", "+Row", "−Row", "+Col", "−Col", "A→Z", "Z→A", "Copy MD"}
-					if stripButton(c, "Save as XLSX…").Clicked() {
-						a.SaveActive(true)
-					}
 				}
 				for _, label := range actions {
 					switch label {

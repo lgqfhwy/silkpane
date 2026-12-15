@@ -70,13 +70,21 @@ func main() {
 			&mygo.MenuItem{Label: "Close Tab", Accelerator: "CmdOrCtrl+W", Click: on(app.CloseActiveTab)},
 		)
 
-		pdfFindItem := &mygo.MenuItem{Label: "Find…", Accelerator: "CmdOrCtrl+F", Disabled: true, Click: on(app.PDFFind)}
-		pdfFindNextItem := &mygo.MenuItem{Label: "Find Next", Accelerator: "CmdOrCtrl+G", Disabled: true, Click: on(app.PDFFindNext)}
-		pdfFindPrevItem := &mygo.MenuItem{Label: "Find Previous", Accelerator: "CmdOrCtrl+Shift+G", Disabled: true, Click: on(app.PDFFindPrev)}
-		zoomIn := &mygo.MenuItem{Role: mygo.RoleZoomIn, Disabled: true, Click: on(func() { app.Zoom(ui.KeyEqual) })}
-		zoomOut := &mygo.MenuItem{Role: mygo.RoleZoomOut, Disabled: true, Click: on(func() { app.Zoom(ui.KeyMinus) })}
-		actualSize := &mygo.MenuItem{Role: mygo.RoleResetZoom, Disabled: true, Click: on(func() { app.Zoom(ui.Key0) })}
-		fit := &mygo.MenuItem{Label: "Fit to View", Accelerator: "CmdOrCtrl+9", Disabled: true, Click: on(func() { app.Zoom(ui.Key9) })}
+		find := []*mygo.MenuItem{
+			{Label: "Find…", Accelerator: "CmdOrCtrl+F", Click: on(app.PDFFind)},
+			{Label: "Find Next", Accelerator: "CmdOrCtrl+G", Click: on(func() { app.StepPDFFind(1) })},
+			{Label: "Find Previous", Accelerator: "CmdOrCtrl+Shift+G", Click: on(func() { app.StepPDFFind(-1) })},
+		}
+		zoom := []*mygo.MenuItem{
+			{Role: mygo.RoleZoomIn},
+			{Role: mygo.RoleZoomOut},
+			{Accelerator: "CmdOrCtrl+0"},
+			{Accelerator: "CmdOrCtrl+9"},
+		}
+		for i, key := range [...]ui.Key{ui.KeyEqual, ui.KeyMinus, ui.Key0, ui.Key9} {
+			zoom[i].Click = on(func() { app.Zoom(key) })
+		}
+		app.BindDocumentMenu(save, saveAs, export, find, zoom)
 
 		// Clean native OS Menu Bar
 		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
@@ -97,7 +105,7 @@ func main() {
 			},
 			{
 				Label: "Edit",
-				Submenu: []*mygo.MenuItem{
+				Submenu: append([]*mygo.MenuItem{
 					{Role: mygo.RoleUndo},
 					{Role: mygo.RoleRedo},
 					sep(),
@@ -106,28 +114,17 @@ func main() {
 					{Role: mygo.RolePaste},
 					{Role: mygo.RoleSelectAll},
 					sep(),
-					pdfFindItem,
-					pdfFindNextItem,
-					pdfFindPrevItem,
-				},
+				}, find...),
 			},
 			{
 				Label: "View",
-				Submenu: []*mygo.MenuItem{
+				Submenu: append([]*mygo.MenuItem{
 					{Label: "Toggle Sidebar", Accelerator: "CmdOrCtrl+Shift+L", Click: on(app.ToggleSidebar)},
 					{Label: "Search Files", Accelerator: "CmdOrCtrl+Shift+F", Click: on(app.ToggleFileSearch)},
 					sep(),
-					zoomIn,
-					zoomOut,
-					actualSize,
-					fit,
-				},
+				}, zoom...),
 			},
 		}))
-		app.BindDocumentMenu(save, saveAs, export,
-			[]*mygo.MenuItem{pdfFindItem, pdfFindNextItem, pdfFindPrevItem},
-			[]*mygo.MenuItem{zoomIn, zoomOut, actualSize, fit},
-		)
 
 		// Open any files passed via command line arguments.
 		for _, arg := range os.Args[1:] {

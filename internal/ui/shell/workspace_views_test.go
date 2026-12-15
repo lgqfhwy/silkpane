@@ -164,8 +164,8 @@ func TestSheetVisibilityAndLightTable(t *testing.T) {
 	if tt.HasText("Formula bar") || tt.HasText("+") || !tt.HasText("TSV  ·  Tab") {
 		t.Fatal(tt.Texts())
 	}
-	chooseTitleAction(t, tt, "Table")
-	if !tt.HasText("Save as XLSX…") || tt.HasText("Merge") {
+	clickTitleButton(t, tt, "Table")
+	if tt.HasText("Save as XLSX…") || tt.HasText("Merge") || !a.activeDoc().tools {
 		t.Fatal("unsupported delimiter formatting")
 	}
 }
@@ -183,6 +183,19 @@ func TestLargeFileNavigation(t *testing.T) {
 	d.Editor = nil
 	d.LargeText = idx
 	tt := ui.NewTester(a.View, 720, 480)
+	clickTitleButton(t, tt, "Document actions")
+	if item, ok := tt.Access("Export PDF…"); !ok || item.Disabled || !hasCommand(a, "file.pdf") || hasCommand(a, "file.save") {
+		t.Fatal("large text export or save capabilities disagree")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Type("Go to line")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !d.findOpen || !d.jumpToLine {
+		t.Fatal("palette did not open the large-file line jump")
+	}
+	tt.Key(0, ui.KeyEscape)
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("WARN")
 	tt.Key(0, ui.KeyEnter)

@@ -160,11 +160,15 @@ func (a *App) renderVideo(c *ui.Context, d *TabDoc) {
 	})
 }
 
+func (d *TabDoc) localVideo() bool {
+	return d.Kind == KindVideo && d.video != nil && d.video.clip == nil && isVideoPath(d.Path)
+}
+
 func (a *App) videoError(c *ui.Context, d *TabDoc) {
 	ui.Column(c).MaxWidthPercent(90).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "Video unavailable").FontSize(17).FontWeight(600).TextColor(ui.RGB(250, 250, 250))
 		ui.Text(c, d.video.err.Error()).FontSize(13).TextColor(ui.RGB(193, 197, 203))
-		if d.Path != "" && isVideoPath(d.Path) {
+		if d.localVideo() {
 			if ui.Button(c, "Open in default player").Clicked() {
 				a.externalVideo(d)
 			}

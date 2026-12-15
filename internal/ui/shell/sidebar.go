@@ -23,13 +23,13 @@ func (a *App) renderSidebar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH 
 		a.outlineOpen = false
 	}
 	if a.searchOpen && !a.palette.Open && c.Shortcut(0, ui.KeyEscape) {
-		a.ToggleFileSearch()
+		a.toggleSidebarSearch()
 	}
 	pal.Text, pal.TextMuted = ui.RGB(51, 51, 51), ui.RGB(119, 119, 119)
 	pal.Border = ui.RGB(233, 233, 233)
 	divider := ui.RGB(234, 234, 234)
 	panel := ui.Column(c.Key("sidebar")).Label("Files sidebar").FillHeight().Shrink(0).Clip().PaddingRight(1).Background(pal.SidebarBg)
-	controls := doc == nil || doc.Kind != KindMarkdown || panel.Hovered() || a.searchOpen || a.folderMenuOpen
+	controls := doc == nil || doc.Kind != KindMarkdown || panel.Hovered() || panel.FocusWithin() || c.Preferences().NoHover || a.searchOpen || a.folderMenuOpen
 	panel.Children(func() {
 		ui.Row(c).Label("Sidebar title bar").FillWidth().Height(barH).Shrink(0).DragWindow()
 		ui.Row(c.Key("files-header")).Label("Sidebar header").FillWidth().Height(34).Shrink(0).Center().DragWindow().Children(func() {
@@ -57,11 +57,18 @@ func (a *App) renderSidebar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH 
 					a.fileFilter = ""
 				}
 			}
-			search := sidebarButton(c.Key("search-toggle"), pal, "Toggle file search").Absolute().Right(10).Top(4).
-				Role(ui.RoleToggleButton).Checked(a.searchOpen).KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyF)
+			label := "Toggle file search"
+			if a.outlineOpen {
+				label = "Toggle outline search"
+			}
+			search := sidebarButton(c.Key("search-toggle"), pal, label).Absolute().Right(10).Top(4).
+				Role(ui.RoleToggleButton).Checked(a.searchOpen)
+			if !a.outlineOpen {
+				search.KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyF)
+			}
 			search.Children(func() { sidebarIcon(c, iconSearch, pal.Text) })
 			if search.Clicked() {
-				a.ToggleFileSearch()
+				a.toggleSidebarSearch()
 			}
 		})
 		if a.outlineOpen && doc != nil && doc.Kind == KindPPT && !a.searchOpen {
@@ -100,7 +107,7 @@ func (a *App) renderSearch(c *ui.Context, pal theme.Palette) {
 		back := sidebarButton(c.Key("back"), pal, "Close Search")
 		back.Children(func() { sidebarIcon(c, iconBack, pal.Text) })
 		if back.Clicked() {
-			a.ToggleFileSearch()
+			a.toggleSidebarSearch()
 		}
 		label := "Search files"
 		if a.outlineOpen {
@@ -315,7 +322,7 @@ func (d *TabDoc) hasOutline() bool {
 	case KindPPT:
 		return d.Deck != nil
 	case KindPDF:
-		return d.PDFNative != nil && !d.PDFNative.locked || fallbackPDFUnlocked(d)
+		return d.canZoom()
 	}
 	return false
 }
@@ -535,7 +542,7 @@ func (a *App) workspaceMenu(m *ui.Menu) {
 	if m.Item("Search").Shortcut(ui.Cmd|ui.Shift, ui.KeyF).Chosen() {
 		a.ToggleFileSearch()
 	}
-	if m.Item("Reveal in Finder").Disabled(a.workspaceRoot == "").Chosen() {
+	if m.Item(revealLabel()).Disabled(a.workspaceRoot == "").Chosen() {
 		mygo.Shell.ShowItemInFolder(a.workspaceRoot)
 	}
 	if m.Item("Open Folder…").Chosen() {

@@ -47,29 +47,23 @@ func (a *App) renderPDFView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 		return
 	}
 
-	nativeReady := false
 	if useNative {
-		nativeReady = a.pdfHost.attach(doc.ID, doc.PDFNative, a.refreshWindow)
-	}
-
-	if nativeReady {
+		if !a.pdfHost.attach(doc.ID, doc.PDFNative, a.refreshWindow) {
+			return
+		}
 		if doc.PDFFindQuery != doc.PDFNative.searchApplied {
 			a.pdfHost.startSearch(doc.PDFNative, doc.PDFFindQuery)
 		}
-	} else if !fallbackPDFHasDoc(doc) {
-		return
-	} else if doc.PDFZoom < .25 {
-		doc.PDFZoom = 1
 	}
 
 	ui.Column(c).Grow(1).FillWidth().Background(pal.DeskBg).Children(func() {
-		if nativeReady {
+		if useNative {
 			a.renderNativePDFView(c)
 		} else {
 			a.renderPDFBitmapCanvas(c, doc, pal)
 		}
 		findFocused := false
-		if nativeReady && doc.findOpen {
+		if useNative && doc.findOpen {
 			floatingFind(c, pal).Children(func() {
 				inp := ui.TextInput(c.Key("pdf-find"), &doc.PDFFindQuery).
 					Label("Find in PDF").Search().Placeholder("Search…").Grow(1).Width(0)
@@ -112,22 +106,18 @@ func (a *App) renderPDFView(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 
 		// Keyboard shortcuts when the MyGo surface has focus (headless tests, search bar, non-macOS).
 		if !a.palette.Open {
-			if c.Shortcut(ui.Cmd, ui.KeyF) {
+			if useNative && c.Shortcut(ui.Cmd, ui.KeyF) {
 				a.PDFFind()
-			} else if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyG) {
-				a.PDFFindPrev()
-			} else if c.Shortcut(ui.Cmd, ui.KeyG) {
-				a.PDFFindNext()
+			} else if useNative && c.Shortcut(ui.Cmd|ui.Shift, ui.KeyG) {
+				a.StepPDFFind(-1)
+			} else if useNative && c.Shortcut(ui.Cmd, ui.KeyG) {
+				a.StepPDFFind(1)
 			} else if !findFocused {
-				switch {
-				case c.Shortcut(ui.Cmd, ui.KeyEqual):
-					a.PDFZoomIn()
-				case c.Shortcut(ui.Cmd, ui.KeyMinus):
-					a.PDFZoomOut()
-				case c.Shortcut(ui.Cmd, ui.Key0):
-					a.PDFActualSize()
-				case c.Shortcut(ui.Cmd, ui.Key9):
-					a.PDFFitWidth()
+				for _, key := range [...]ui.Key{ui.KeyEqual, ui.KeyMinus, ui.Key0, ui.Key9} {
+					if c.Shortcut(ui.Cmd, key) {
+						a.Zoom(key)
+						break
+					}
 				}
 			}
 		}
