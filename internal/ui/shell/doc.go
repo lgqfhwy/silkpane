@@ -182,15 +182,18 @@ type TabDoc struct {
 	SlideImages              map[string]*ui.Bitmap
 
 	// PDF state
-	pageOffsets  []float32
-	PDFDoc       fallbackPDFHandle
-	PDFNative    *nativePDFDoc
-	PDFZoom      float64
-	PDFScroll    ui.ScrollState
-	PDFPass      string
-	PDFCurPage   int
-	PDFFindQuery string
-	PDFFindFocus bool
+	pageOffsets              []float32
+	PDFDoc                   fallbackPDFHandle
+	PDFNative                *nativePDFDoc
+	PDFZoom                  float64
+	pdfManual                bool
+	pdfWidest, pdfLayoutZoom float64
+	pdfHeight                float32
+	PDFScroll                ui.ScrollState
+	PDFPass                  string
+	PDFCurPage               int
+	PDFFindQuery             string
+	PDFFindFocus             bool
 }
 
 func (d *TabDoc) filename() string {
@@ -313,7 +316,7 @@ func openDocument(id int, path string, onPDFReady func(), useNativePDF bool) (*T
 		Title:    filepath.Base(path),
 		Path:     path,
 		Encoding: "UTF-8",
-		PDFZoom:  1.25,
+		PDFZoom:  1,
 	}
 
 	switch kind {
@@ -407,7 +410,7 @@ func openDocument(id int, path string, onPDFReady func(), useNativePDF bool) (*T
 		doc.Deck = dk
 
 	case KindPDF:
-		if useNativePDF && supportsNativePDFHost {
+		if supportsNativePDFHost && (useNativePDF || nativePDFOnly) {
 			if nd, err := openNativePDFDoc(path); err == nil && nd != nil {
 				doc.PDFNative = nd
 				break
@@ -427,7 +430,7 @@ func NewBlankTab(id int, kind DocKind) *TabDoc {
 		Kind:     kind,
 		Title:    "Untitled" + kind.DefaultExt(),
 		Encoding: "UTF-8",
-		PDFZoom:  1.25,
+		PDFZoom:  1,
 	}
 	switch kind {
 	case KindMarkdown, KindCode:
@@ -449,12 +452,12 @@ func NewSampleTab(id int, kind DocKind) *TabDoc {
 		ID:       id,
 		Kind:     kind,
 		Encoding: "UTF-8",
-		PDFZoom:  1.25,
+		PDFZoom:  1,
 	}
 	switch kind {
 	case KindMarkdown:
 		doc.Title = "Welcome.md"
-		doc.initText(sampleMarkdown)
+		doc.initText(sampleMarkdown())
 	case KindWord:
 		doc.Title = "Proposal.docx"
 		doc.WordDoc = word.NewSampleDocument()
@@ -631,7 +634,8 @@ func (d *TabDoc) ExportPDF(outPath string) error {
 	}
 }
 
-const sampleMarkdown = `# Silkpane
+func sampleMarkdown() string {
+	return `# Silkpane
 
 > The fastest, cleanest, zero-bloat cross-platform office suite — built in pure Go on **egoist/mygo**.
 
@@ -654,10 +658,11 @@ Move your cursor into formatted text or a code block to edit its Markdown. Move 
 
 ## Keyboard Shortcuts
 
-- ` + "`⌘O`" + ` / ` + "`⌘S`" + ` — Open / Save local file (or drag & drop any file onto this window)
-- ` + "`⌘⇧L`" + ` — Toggle the Files sidebar
-- ` + "`⌘/`" + ` — Switch between Live and Source while editing
+- ` + "`" + ui.ShortcutText(ui.Cmd, ui.KeyO) + "`" + ` / ` + "`" + ui.ShortcutText(ui.Cmd, ui.KeyS) + "`" + ` — Open / Save local file (or drag & drop any file onto this window)
+- ` + "`" + ui.ShortcutText(ui.Cmd|ui.Shift, ui.KeyL) + "`" + ` — Toggle the Files sidebar
+- ` + "`" + ui.ShortcutText(ui.Cmd, ui.KeySlash) + "`" + ` — Switch between Live and Source while editing
 `
+}
 
 // Check for edits without copying or parsing the buffer on each frame.
 func (d *TabDoc) refreshEditor() {

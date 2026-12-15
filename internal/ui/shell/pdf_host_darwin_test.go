@@ -30,8 +30,8 @@ func TestNativePDFDocOpenAndToolbar(t *testing.T) {
 	if nd.pageCount != 1 {
 		t.Fatalf("expected 1 page, got %d", nd.pageCount)
 	}
-	if !nd.savedAutoScales {
-		t.Fatalf("expected savedAutoScales=true by default")
+	if !nd.fitWidth {
+		t.Fatalf("expected fitWidth=true by default")
 	}
 	nd.Close()
 
@@ -49,11 +49,15 @@ func TestNativePDFDocOpenAndToolbar(t *testing.T) {
 	if doc == nil {
 		t.Fatalf("expected active PDF doc")
 	}
+	defer doc.Close()
 	tt.Move(500, 16)
 	if !tt.HasText("1 / 1") || tt.HasText("Zoom In") {
 		t.Fatal("expected just the page counter in the title bar")
 	}
 	checkDocumentMenus(t, tt)
+	if nativePDFOnly {
+		return // The native view needs an AppKit window for zoom tests.
+	}
 	z0 := doc.PDFZoom
 	chooseTitleAction(t, tt, "Zoom In")
 	if doc.PDFZoom <= z0 {

@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -72,8 +73,8 @@ func TestPictureViewer(t *testing.T) {
 	workspaceFixture(t, dir, "b.heic", "ignore")
 	next := workspaceFixture(t, dir, "c.PNG", samplePNG(t, 16, 20))
 	a := NewApp()
-	var save, saveAs, export, find, zoom mygo.MenuItem
-	a.BindDocumentMenu(&save, &saveAs, &export, []*mygo.MenuItem{&find}, []*mygo.MenuItem{&zoom})
+	var save, saveAs, export, find, zoom, actual, fit mygo.MenuItem
+	a.BindDocumentMenu(&save, &saveAs, &export, []*mygo.MenuItem{&find}, []*mygo.MenuItem{&zoom, nil, &actual, &fit})
 	a.OpenPath(path)
 	d := a.activeDoc()
 	v := d.picture
@@ -93,6 +94,13 @@ func TestPictureViewer(t *testing.T) {
 			t.Fatal("command palette offered", item.ID)
 		}
 	}
+	if actual.Label != actualPixels || fit.Label != fitWindow {
+		t.Fatal("image zoom labels", actual.Label, fit.Label)
+	}
+	tt.Move(400, 15)
+	if _, ok := tt.Find(actualPixels); !ok {
+		t.Fatal("missing actual-pixels toggle")
+	}
 	initial := v.zoom
 	tt.Pinch(400, 270, 2)
 	tt.Frame()
@@ -108,6 +116,10 @@ func TestPictureViewer(t *testing.T) {
 		t.Fatal("drag didn't pan")
 	}
 	chooseTitleAction(t, tt, "Actual Pixels")
+	tt.Move(400, 15)
+	if _, ok := tt.Find(fitWindow); !ok {
+		t.Fatal("missing fit toggle after zoom")
+	}
 	if v.zoom*v.screenScale != 1 {
 		t.Fatal("not at actual pixels")
 	}
@@ -119,7 +131,7 @@ func TestPictureViewer(t *testing.T) {
 	if err := tt.RightClick("Image preview"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Transparency grid"); err != nil {
+	if err := tt.ChooseMenuItem("Transparency Grid"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -137,7 +149,7 @@ func TestPictureViewer(t *testing.T) {
 	v = a.activeDoc().picture
 	a.NewBlank(KindCode)
 	tt.Frame()
-	if v.src != nil || !save.IsEnabled() || zoom.IsEnabled() {
+	if actual.Label != actualSize || fit.Label != fitWidth || v.src != nil || !save.IsEnabled() || zoom.IsEnabled() {
 		t.Fatal("inactive image state leaked into text editor")
 	}
 	a.CloseActiveTab()
@@ -161,7 +173,15 @@ func TestSVGSourceRoundTrip(t *testing.T) {
 		}
 		tt.Frame()
 	}
+	clickTitleButton(t, tt, "More")
+	if slices.Contains(tt.Menu(), "Edit SVG Source") {
+		t.Fatal("duplicate SVG action")
+	}
+	tt.Key(0, ui.KeyEscape)
 	choose("Edit SVG Source")
+	if hasCommand(a, "view.more") {
+		t.Fatal("duplicate source actions")
+	}
 	if d.Kind != KindCode || d.Editor == nil || d.Editor.Buffer.String() != original {
 		t.Fatal("SVG source missing")
 	}

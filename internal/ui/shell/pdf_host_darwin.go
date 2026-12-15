@@ -86,7 +86,6 @@ const (
 	sSetDisplayMode
 	sSetDisplaysPageBreaks
 	sSetAutoScales
-	sAutoScales
 	sSetScaleFactor
 	sScaleFactor
 	sSetAcceptsDraggedFiles
@@ -143,7 +142,7 @@ const (
 	sCountTotal
 )
 
-const pdfSelList = "alloc|init|retain|release|autorelease|drain|string|initWithBytes:length:encoding:|fileURLWithPath:|initWithURL:|isLocked|unlockWithPassword:|pageCount|pageAtIndex:|indexForPage:|beginFindString:withOptions:|cancelFindString|setDocument:|setDisplayMode:|setDisplaysPageBreaks:|setAutoScales:|autoScales|setScaleFactor:|scaleFactor|setAcceptsDraggedFiles:|zoomIn:|zoomOut:|currentPage|goToPage:|setHighlightedSelections:|setCurrentSelection:|goToSelection:|defaultCenter|mainQueue|addObserverForName:object:queue:usingBlock:|removeObserver:|object|userInfo|objectForKey:|arrayWithCapacity:|addObject:|contentView|subviews|count|objectAtIndex:|isKindOfClass:|isDescendantOf:|acceptsFirstResponder|makeFirstResponder:|firstResponder|window|documentView|enclosingScrollView|bounds|frame|isFlipped|constrainBoundsRect:|scrollToPoint:|reflectScrolledClipView:|hitTest:|areaOfInterestForMouse:|addLocalMonitorForEventsMatchingMask:handler:|removeMonitor:|type|locationInWindow|clickCount|keyCode|modifierFlags|openHandCursor|closedHandCursor|arrowCursor|set|isHiddenOrHasHiddenAncestor|appearanceNamed:|setAppearance:"
+const pdfSelList = "alloc|init|retain|release|autorelease|drain|string|initWithBytes:length:encoding:|fileURLWithPath:|initWithURL:|isLocked|unlockWithPassword:|pageCount|pageAtIndex:|indexForPage:|beginFindString:withOptions:|cancelFindString|setDocument:|setDisplayMode:|setDisplaysPageBreaks:|setAutoScales:|setScaleFactor:|scaleFactor|setAcceptsDraggedFiles:|zoomIn:|zoomOut:|currentPage|goToPage:|setHighlightedSelections:|setCurrentSelection:|goToSelection:|defaultCenter|mainQueue|addObserverForName:object:queue:usingBlock:|removeObserver:|object|userInfo|objectForKey:|arrayWithCapacity:|addObject:|contentView|subviews|count|objectAtIndex:|isKindOfClass:|isDescendantOf:|acceptsFirstResponder|makeFirstResponder:|firstResponder|window|documentView|enclosingScrollView|bounds|frame|isFlipped|constrainBoundsRect:|scrollToPoint:|reflectScrolledClipView:|hitTest:|areaOfInterestForMouse:|addLocalMonitorForEventsMatchingMask:handler:|removeMonitor:|type|locationInWindow|clickCount|keyCode|modifierFlags|openHandCursor|closedHandCursor|arrowCursor|set|isHiddenOrHasHiddenAncestor|appearanceNamed:|setAppearance:"
 
 var (
 	pdfKitOnce sync.Once
@@ -245,7 +244,7 @@ type nativePDFDoc struct {
 	savedPage             int
 	scrollTop, scrollLeft float64
 	savedScale            float64
-	savedAutoScales       bool
+	fitWidth              bool
 
 	searchApplied string
 	searchGen     uint64
@@ -272,12 +271,12 @@ func openNativePDFDoc(path string) (*nativePDFDoc, error) {
 			return
 		}
 		res = &nativePDFDoc{
-			doc:             doc,
-			path:            path,
-			locked:          objc.Send[bool](doc, pdfSels[sIsLocked]),
-			pageCount:       objc.Send[int](doc, pdfSels[sPageCount]),
-			savedScale:      1.0,
-			savedAutoScales: true,
+			doc:        doc,
+			path:       path,
+			locked:     objc.Send[bool](doc, pdfSels[sIsLocked]),
+			pageCount:  objc.Send[int](doc, pdfSels[sPageCount]),
+			savedScale: 1.0,
+			fitWidth:   true,
 		}
 	})
 	return res, openErr
@@ -328,18 +327,20 @@ func (d *nativePDFDoc) matchCount() int { return len(d.matches) }
 
 // pdfHost owns the single window-level PDFView embedded directly via ui.NativeView.
 type pdfHost struct {
-	restoreAt    time.Time
-	view         objc.ID
-	active       *nativePDFDoc
-	docID        int
-	onUpdate     func()
-	openPalette  func()
-	attaching    bool
-	pageObs      objc.ID
-	scaleObs     objc.ID
-	findMatchObs objc.ID
-	findEndObs   objc.ID
-	eventMonitor objc.ID
+	restoreAt          time.Time
+	view               objc.ID
+	active             *nativePDFDoc
+	docID              int
+	onUpdate           func()
+	openPalette        func()
+	attaching          bool
+	pageObs            objc.ID
+	scaleObs           objc.ID
+	clipObs, boundsObs objc.ID
+	needsFit           bool
+	findMatchObs       objc.ID
+	findEndObs         objc.ID
+	eventMonitor       objc.ID
 
 	dragging        bool
 	dragMoved       bool
@@ -388,7 +389,12 @@ func (h *pdfHost) ensure(onUpdate func()) bool {
 		}
 		v.Send(pdfSels[sSetDisplayMode], int(pdfDisplaySinglePageContinuous))
 		v.Send(pdfSels[sSetDisplaysPageBreaks], true)
-		v.Send(pdfSels[sSetAutoScales], true)
+		v.Send(pdfSels[sSetAutoScales], false)
+		// NSEdgeInsets has the same four CGFloat fields as pdfRect, ordered
+		// top, left, bottom, right. Preserve PDFKit's vertical page breaks.
+		margins := pdfMsgRect(v, objc.RegisterName("pageBreakMargins"))
+		margins.Y, margins.H = 0, 0
+		v.Send(objc.RegisterName("setPageBreakMargins:"), margins)
 		v.Send(pdfSels[sSetAcceptsDraggedFiles], false)
 		if aqua := objc.ID(objc.GetClass("NSAppearance")).Send(pdfSels[sAppearanceNamed], pdfNSString("NSAppearanceNameAqua")); aqua != 0 {
 			v.Send(pdfSels[sSetAppearance], aqua)
@@ -404,6 +410,25 @@ func (h *pdfHost) ensure(onUpdate func()) bool {
 		}
 		h.pageObs = addPDFObs(center, queue, pdfNotif.pageChanged, v, onViewChange)
 		h.scaleObs = addPDFObs(center, queue, pdfNotif.scaleChanged, v, onViewChange)
+		// The clip, unlike the outer PDFView, excludes a non-overlay scrollbar.
+		if scroll, clip, _ := h.findScrollViews(); clip != 0 {
+			scroll.Send(objc.RegisterName("setAutohidesScrollers:"), true)
+			clip.Send(objc.RegisterName("setPostsFrameChangedNotifications:"), true)
+			clip.Send(objc.RegisterName("setPostsBoundsChangedNotifications:"), true)
+			// PDFKit may reset its scroll origin between resizing and layout.
+			// Keep the last user scroll position until the new scale is applied.
+			h.boundsObs = addPDFObs(center, queue, pdfNSString("NSViewBoundsDidChangeNotification"), clip, func(objc.ID) {
+				if h.active != nil && h.active.fitWidth && !h.attaching && !h.needsFit {
+					h.recordPosition()
+				}
+			})
+			h.clipObs = addPDFObs(center, queue, pdfNSString("NSViewFrameDidChangeNotification"), clip, func(objc.ID) {
+				if h.active != nil && h.active.fitWidth && !h.attaching {
+					h.needsFit = true
+					h.notifyUI()
+				}
+			})
+		}
 		monBlk := objc.NewBlock(func(_ objc.Block, ev objc.ID) objc.ID {
 			return h.handlePanEvent(ev)
 		})
@@ -617,12 +642,11 @@ func (h *pdfHost) syncFromView() bool {
 	changed := false
 	scale := pdfMsgFloat(h.view, pdfSels[sScaleFactor])
 	if scale > 0 && scale != h.active.savedScale {
+		// Changes outside attach/fit include native trackpad magnification.
+		if !h.attaching {
+			h.active.fitWidth = false
+		}
 		h.active.savedScale = scale
-		changed = true
-	}
-	auto := objc.Send[bool](h.view, pdfSels[sAutoScales])
-	if auto != h.active.savedAutoScales {
-		h.active.savedAutoScales = auto
 		changed = true
 	}
 	pg := h.view.Send(pdfSels[sCurrentPage])
@@ -678,10 +702,8 @@ func (h *pdfHost) attach(docID int, nd *nativePDFDoc, onUpdate func()) bool {
 		h.view.Send(pdfSels[sSetHighlightedSelections], objc.ID(0))
 		h.view.Send(pdfSels[sSetCurrentSelection], objc.ID(0))
 		h.view.Send(pdfSels[sSetDocument], nd.doc)
-		if nd.savedAutoScales {
-			h.view.Send(pdfSels[sSetAutoScales], true)
-		} else if nd.savedScale > 0 {
-			h.view.Send(pdfSels[sSetAutoScales], false)
+		h.needsFit = nd.fitWidth
+		if !nd.fitWidth && nd.savedScale > 0 {
 			h.view.Send(pdfSels[sSetScaleFactor], nd.savedScale)
 		}
 		if nd.savedPage > 0 && nd.savedPage < nd.pageCount {
@@ -720,26 +742,56 @@ func (h *pdfHost) detach() {
 	})
 }
 
-func (h *pdfHost) zoomOp(mode int) {
+func (h *pdfHost) zoomOp(key ui.Key) {
 	if h == nil || h.view == 0 || h.active == nil {
 		return
 	}
 	withPDFPool(func() {
-		switch mode {
-		case 1:
-			h.view.Send(pdfSels[sSetAutoScales], false)
+		if key == ui.Key9 && !h.active.fitWidth {
+			h.recordPosition()
+		}
+		h.active.fitWidth = key == ui.Key9
+		switch key {
+		case ui.KeyEqual:
 			h.view.Send(pdfSels[sZoomIn], objc.ID(0))
-		case -1:
-			h.view.Send(pdfSels[sSetAutoScales], false)
+		case ui.KeyMinus:
 			h.view.Send(pdfSels[sZoomOut], objc.ID(0))
-		case 0:
-			h.view.Send(pdfSels[sSetAutoScales], false)
-			h.view.Send(pdfSels[sSetScaleFactor], float64(1.0))
-		case 2:
-			h.view.Send(pdfSels[sSetAutoScales], true)
+		case ui.Key0:
+			h.view.Send(pdfSels[sSetScaleFactor], float64(1))
+		case ui.Key9:
+			h.fitToWidth()
 		}
 		h.syncFromView()
 	})
+}
+
+// In continuous mode PDFKit lays out the unscaled document at the width
+// of the widest displayed page, including page rotations and crop boxes.
+func (h *pdfHost) fitToWidth() {
+	h.needsFit = false
+	if h.active == nil || !h.active.fitWidth {
+		return
+	}
+	_, clip, doc := h.findScrollViews()
+	if clip == 0 || doc == 0 {
+		return
+	}
+	width := pdfMsgRect(doc, pdfSels[sFrame]).W
+	if width <= 0 {
+		return
+	}
+	h.active.scrollLeft = 0
+	h.attaching = true
+	// A vertical scroller may appear or disappear as the scale changes.
+	for range 3 {
+		scale := pdfMsgRect(clip, pdfSels[sFrame]).W / width
+		if scale <= 0 || scale == pdfMsgFloat(h.view, pdfSels[sScaleFactor]) {
+			break
+		}
+		h.view.Send(pdfSels[sSetScaleFactor], scale)
+	}
+	h.restorePosition()
+	h.attaching = false
 }
 
 func (h *pdfHost) startSearch(nd *nativePDFDoc, query string) {
@@ -969,9 +1021,15 @@ func (a *App) renderNativePDFView(c *ui.Context) {
 			c.After(delay)
 			return
 		}
-		withPDFPool(h.restorePosition)
+		if h.active.fitWidth {
+			withPDFPool(h.fitToWidth)
+		} else {
+			withPDFPool(h.restorePosition)
+		}
 		if !h.restoreAt.IsZero() {
 			c.After(50 * time.Millisecond)
 		}
+	} else if h.needsFit {
+		withPDFPool(h.fitToWidth)
 	}
 }

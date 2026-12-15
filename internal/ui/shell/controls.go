@@ -46,38 +46,91 @@ func (a *App) svgMenu(m *ui.Menu, d *TabDoc) {
 	}
 }
 
-func (d *TabDoc) hasMoreActions() bool {
-	switch d.Kind {
-	case KindImage:
-		return pictureExt(d.Path) == "svg" || d.picture != nil && d.picture.src != nil
-	case KindVideo:
-		return isVideoPath(d.Path)
-	case KindPDF:
-		_, total := d.pdfPages()
-		return total > 0 || d.hasOutline()
-	}
-	return d.Kind != KindMarkdown
+const (
+	actualSize   = "Actual Size"
+	fitWidth     = "Fit to Width"
+	actualPixels = "Actual Pixels"
+	fitWindow    = "Fit to Window"
+	gridLabel    = "Transparency Grid"
+)
+
+func (d *TabDoc) canFindPDF() bool {
+	return d != nil && d.Kind == KindPDF && d.PDFNative != nil && !d.PDFNative.locked && d.PDFNative.pageCount > 0
 }
 
-func (a *App) viewMenu(m *ui.Menu, d *TabDoc, hasItems bool) {
-	section := func() {
-		if hasItems {
-			m.Separator()
-		}
-		hasItems = true
+func (d *TabDoc) canZoom() bool {
+	if d == nil {
+		return false
 	}
-	if d.Kind == KindVideo && isVideoPath(d.Path) {
-		section()
+	switch d.Kind {
+	case KindPDF:
+		return d.canFindPDF() || fallbackPDFUnlocked(d) && fallbackPDFPageCount(d) > 0
+	case KindImage:
+		return d.picture != nil && d.picture.src != nil
+	}
+	return false
+}
+
+// Compute overflow from the measured title layout, including the filename
+// and window buttons. Both the title bar and the command palette use it.
+type moreActions uint16
+
+const (
+	moreTools moreActions = 1 << iota
+	moreCount
+	moreNavigation
+	morePresent
+	moreSlides
+	morePages
+	moreZoom
+	moreSidebar
+)
+
+func (d *TabDoc) overflow(shortcut, sidebar bool) moreActions {
+	var actions moreActions
+	if !sidebar {
+		actions |= moreSidebar
+	}
+	switch d.Kind {
+	case KindWord, KindExcel:
+		if d.Kind == KindWord {
+			actions |= moreCount
+		}
+		if !shortcut {
+			actions |= moreTools
+		}
+		if d.hasOutline() {
+			actions |= moreNavigation
+		}
+	case KindPPT:
+		actions |= moreSlides
+		if !shortcut {
+			actions |= morePresent
+		}
+	case KindPDF, KindImage:
+		if d.canZoom() {
+			actions |= moreZoom
+			if d.Kind == KindPDF && !shortcut {
+				actions |= morePages
+			}
+		}
+	}
+	return actions
+}
+
+func (a *App) fileViewMenu(m *ui.Menu, d *TabDoc) {
+	if d.localVideo() && d.video.err == nil {
+		m.Separator()
 		if m.Item("Open in default player").Chosen() {
 			a.externalVideo(d)
 		}
 	}
 	if (d.Kind == KindImage || d.Kind == KindCode && d.Editor != nil) && pictureExt(d.Path) == "svg" {
-		section()
+		m.Separator()
 		a.svgMenu(m, d)
 	}
 	if d.Kind == KindCode {
-		section()
+		m.Separator()
 		if m.Item(changeLanguage).Trailing(d.CodeLang).Chosen() {
 			a.chooseLanguage(d)
 		}
@@ -85,17 +138,15 @@ func (a *App) viewMenu(m *ui.Menu, d *TabDoc, hasItems bool) {
 			d.Editor.SoftWrap = !d.Editor.SoftWrap
 		}
 	}
-	if d.Kind == KindPPT {
-		section()
-		if m.Item("New Slide").Chosen() {
-			d.addSlide()
-		}
+	if (d.Kind == KindMarkdown || d.Kind == KindCode) && d.hasOutline() {
+		m.Separator()
+		a.navigationItem(m)
 	}
-	if d.hasOutline() {
-		section()
-		if m.Item("Document Navigation").Chosen() {
-			a.showOutlineSidebar()
-		}
+}
+
+func (a *App) navigationItem(m *ui.Menu) {
+	if m.Item("Document Navigation").Chosen() {
+		a.showOutlineSidebar()
 	}
 }
 
@@ -135,52 +186,55 @@ func (a *App) slideMenuItem(m *ui.Menu, d *TabDoc) {
 	}
 }
 
-// Non-Markdown documents also expose their title bar shortcuts in More.
 func (a *App) moreMenu(m *ui.Menu, d *TabDoc) {
-	hasItems := false
-	tools := func(label string) {
-		if m.Item(label).Checked(d.tools).Chosen() {
+	items := a.more
+	if items&moreCount != 0 && m.Item("Word Count").Chosen() {
+		a.wordCountOpen = true
+	}
+	if items&moreTools != 0 && m.Item(d.toolLabel()).Checked(d.tools).Chosen() {
+		d.toggleTools()
+	}
+	if items&moreNavigation != 0 {
+		if items&(moreCount|moreTools) != 0 {
+			m.Separator()
+		}
+		a.navigationItem(m)
+	}
+	if items&morePresent != 0 && m.Item("Present").Chosen() {
+		d.present()
+	}
+	if items&moreSlides != 0 {
+		a.slideMenuItem(m, d)
+		if !(a.showSidebar && a.outlineOpen) && m.Item("Pin Slides to Sidebar").Chosen() {
+			a.showOutlineSidebar()
+		}
+		m.Separator()
+		if m.Item("Insert").Checked(d.tools).Chosen() {
 			d.toggleTools()
 		}
+		if m.Item("New Slide").Chosen() {
+			d.addSlide()
+		}
 	}
-	switch d.Kind {
-	case KindWord, KindExcel:
-		hasItems = true
-		if d.Kind == KindWord && m.Item("Word Count").Chosen() {
-			a.wordCountOpen = true
-		}
-		tools(d.toolLabel())
-		if d.delimited() && m.Item("Save as XLSX…").Chosen() {
-			a.SaveActive(true)
-		}
-	case KindPPT:
-		hasItems = true
-		if m.Item("Present").Chosen() {
-			d.present()
-		}
-		a.slideMenuItem(m, d)
-		tools("Insert")
-	case KindPDF:
-		if _, n := d.pdfPages(); n > 0 {
-			hasItems = true
-			if m.Item("Pages").Checked(a.showSidebar && a.outlineOpen).Chosen() {
-				a.togglePages()
-			}
-			a.zoomMenu(m, "Actual Size", "Fit to Width")
-			if d.PDFNative != nil && m.Item("Find…").Shortcut(ui.Cmd, ui.KeyF).Chosen() {
+	if items&morePages != 0 && m.Item("Pages").Checked(a.showSidebar && a.outlineOpen).Chosen() {
+		a.togglePages()
+	}
+	if items&moreZoom != 0 {
+		if d.Kind == KindPDF {
+			a.zoomMenu(m, actualSize, fitWidth)
+			if a.Win != nil && d.canFindPDF() && m.Item("Find…").Shortcut(ui.Cmd, ui.KeyF).Chosen() {
 				a.PDFFind()
 			}
-		}
-	case KindImage:
-		if v := d.picture; v != nil && v.src != nil {
-			hasItems = true
-			a.zoomMenu(m, "Actual Pixels", "Fit to Window")
-			if m.Item("Transparency Grid").Checked(v.grid).Chosen() {
-				v.grid = !v.grid
+		} else {
+			a.zoomMenu(m, actualPixels, fitWindow)
+			if m.Item(gridLabel).Checked(d.picture.grid).Chosen() {
+				d.picture.grid = !d.picture.grid
 			}
 		}
 	}
-	a.viewMenu(m, d, hasItems)
+	if items&moreSidebar != 0 && m.Item("Toggle Sidebar").Checked(a.showSidebar).Shortcut(ui.Cmd|ui.Shift, ui.KeyL).Chosen() {
+		a.ToggleSidebar()
+	}
 }
 
 func (a *App) zoomMenu(m *ui.Menu, actual, fit string) {

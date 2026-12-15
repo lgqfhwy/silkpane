@@ -218,7 +218,7 @@ func TestPowerPointEditing(t *testing.T) {
 	}
 	click("Redo")
 	chooseTitleAction(t, tt, "Slides")
-	chooseTitleAction(t, tt, "Present")
+	clickTitleButton(t, tt, "Present")
 	if !d.Presenting {
 		t.Fatal("presenter")
 	}

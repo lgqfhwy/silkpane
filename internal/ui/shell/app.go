@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -35,6 +36,8 @@ type App struct {
 	folderMenuOpen                  bool
 	titleMenuOpen, moreOpen         bool
 	accessoryDocID                  int
+	more                            moreActions
+	shortcut                        bool
 	wordCountOpen                   bool
 	outlinePopoverOpen              bool
 	recentWorkspaces                []string
@@ -110,12 +113,7 @@ func (a *App) openPath(path string, replace bool) {
 			return
 		}
 	}
-	onPDFReady := func() {
-		if a.Win != nil {
-			a.Win.Update(func() {})
-		}
-	}
-	doc, err := openDocument(a.allocID(), path, onPDFReady, a.Win != nil)
+	doc, err := openDocument(a.allocID(), path, a.refreshWindow, a.Win != nil)
 	if err != nil {
 		a.openError(path, fmt.Sprintf("Open failed: %v", err))
 		a.refreshWindow()
@@ -334,16 +332,25 @@ func (a *App) syncDocumentState() {
 		}
 		a.displayed = doc
 	}
-	pdf := doc != nil && doc.Kind == KindPDF &&
-		((doc.PDFNative != nil && !doc.PDFNative.locked) || fallbackPDFUnlocked(doc))
-	if !pdf || doc.PDFNative == nil {
+	find := a.Win != nil && doc.canFindPDF()
+	if !find {
 		a.pdfHost.detach()
 	}
 	for _, it := range a.pdfMenuItems {
-		setMenuEnabled(it, pdf)
+		setMenuEnabled(it, find)
 	}
-	for _, it := range a.zoomMenuItems {
-		setMenuEnabled(it, pdf || doc != nil && doc.picture != nil && doc.picture.src != nil)
+	zoom := doc.canZoom()
+	for i, it := range a.zoomMenuItems {
+		setMenuEnabled(it, zoom)
+		if it != nil && i >= 2 && i < 4 {
+			label := [2]string{actualSize, fitWidth}[i-2]
+			if zoom && doc.Kind == KindImage {
+				label = [2]string{actualPixels, fitWindow}[i-2]
+			}
+			if it.Label != label {
+				it.SetLabel(label)
+			}
+		}
 	}
 	for _, it := range a.saveMenuItems {
 		setMenuEnabled(it, doc.canSave())
@@ -353,27 +360,32 @@ func (a *App) syncDocumentState() {
 
 // Zoom handles the native View menu for both images and PDFs.
 func (a *App) Zoom(key ui.Key) {
-	if d := a.activeDoc(); d != nil && d.picture != nil {
-		d.picture.zoomKey(key)
-		a.refreshWindow()
+	d := a.activeDoc()
+	if !d.canZoom() {
 		return
 	}
-	switch key {
-	case ui.KeyEqual:
-		a.PDFZoomIn()
-	case ui.KeyMinus:
-		a.PDFZoomOut()
-	case ui.Key0:
-		a.PDFActualSize()
-	case ui.Key9:
-		a.PDFFitWidth()
+	if d.Kind == KindImage {
+		d.picture.zoomKey(key)
+	} else if d.PDFNative != nil && a.Win != nil {
+		a.pdfHost.zoomOp(key)
+	} else if !nativePDFOnly {
+		d.pdfManual = key != ui.Key9
+		switch key {
+		case ui.KeyEqual:
+			d.PDFZoom = min(max(4, d.PDFZoom), d.PDFZoom*1.25)
+		case ui.KeyMinus:
+			d.PDFZoom = max(min(0.25, d.PDFZoom), d.PDFZoom/1.25)
+		case ui.Key0:
+			d.PDFZoom = 1
+		}
 	}
+	a.refreshWindow()
 }
 
 // PDFFind focuses the PDF search bar and restores keyboard focus to the MyGo surface.
 func (a *App) PDFFind() {
 	doc := a.activeDoc()
-	if doc == nil || doc.Kind != KindPDF {
+	if a.Win == nil || !doc.canFindPDF() {
 		return
 	}
 	doc.findOpen = true
@@ -382,79 +394,13 @@ func (a *App) PDFFind() {
 	a.refreshWindow()
 }
 
-// PDFFindNext jumps to the next PDF search match.
-func (a *App) PDFFindNext() {
+// StepPDFFind jumps to the next or previous native PDF search match.
+func (a *App) StepPDFFind(delta int) {
 	doc := a.activeDoc()
-	if doc == nil || doc.Kind != KindPDF || doc.PDFNative == nil {
+	if a.Win == nil || !doc.canFindPDF() {
 		return
 	}
-	a.pdfHost.stepMatch(doc.PDFNative, 1)
-	a.refreshWindow()
-}
-
-// PDFFindPrev jumps to the previous PDF search match.
-func (a *App) PDFFindPrev() {
-	doc := a.activeDoc()
-	if doc == nil || doc.Kind != KindPDF || doc.PDFNative == nil {
-		return
-	}
-	a.pdfHost.stepMatch(doc.PDFNative, -1)
-	a.refreshWindow()
-}
-
-// PDFZoomIn zooms the active PDF in.
-func (a *App) PDFZoomIn() {
-	doc := a.activeDoc()
-	if doc == nil || doc.Kind != KindPDF {
-		return
-	}
-	if doc.PDFNative != nil && a.Win != nil {
-		a.pdfHost.zoomOp(1)
-	} else {
-		doc.PDFZoom = min(4.0, max(0.25, doc.PDFZoom*1.25))
-	}
-	a.refreshWindow()
-}
-
-// PDFZoomOut zooms the active PDF out.
-func (a *App) PDFZoomOut() {
-	doc := a.activeDoc()
-	if doc == nil || doc.Kind != KindPDF {
-		return
-	}
-	if doc.PDFNative != nil && a.Win != nil {
-		a.pdfHost.zoomOp(-1)
-	} else {
-		doc.PDFZoom = max(0.25, doc.PDFZoom/1.25)
-	}
-	a.refreshWindow()
-}
-
-// PDFActualSize resets the active PDF zoom to 100%.
-func (a *App) PDFActualSize() {
-	doc := a.activeDoc()
-	if doc == nil || doc.Kind != KindPDF {
-		return
-	}
-	if doc.PDFNative != nil && a.Win != nil {
-		a.pdfHost.zoomOp(0)
-	} else {
-		doc.PDFZoom = 1.0
-	}
-	a.refreshWindow()
-}
-
-// PDFFitWidth fits the active PDF width to the viewport.
-func (a *App) PDFFitWidth() {
-	doc := a.activeDoc()
-	if doc == nil || doc.Kind != KindPDF {
-		return
-	}
-	if doc.PDFNative != nil && a.Win != nil {
-		a.pdfHost.zoomOp(2)
-	} else {
-		doc.PDFZoom = 1.25
-	}
+	a.pdfHost.stepMatch(doc.PDFNative, delta)
 	a.refreshWindow()
 }
 
@@ -577,6 +523,14 @@ func (a *App) ToggleSidebar() {
 
 // ToggleFileSearch opens the Files sidebar and focuses its filter, or dismisses it.
 func (a *App) ToggleFileSearch() {
+	if a.outlineOpen {
+		a.outlineOpen, a.searchOpen = false, false
+		a.fileFilter = ""
+	}
+	a.toggleSidebarSearch()
+}
+
+func (a *App) toggleSidebarSearch() {
 	a.folderMenuOpen = false
 	a.searchOpen = !a.showSidebar || !a.searchOpen
 	a.showSidebar = true
@@ -656,6 +610,9 @@ func (a *App) View(c *ui.Context) {
 		}
 
 		presenting := doc != nil && doc.Presenting
+		if presenting {
+			a.moreOpen, a.titleMenuOpen = false, false
+		}
 		sidebarVisible := a.showSidebar && !presenting
 		tb := c.TitleBar()
 		barH := max(float32(32), tb.Height)
@@ -664,8 +621,8 @@ func (a *App) View(c *ui.Context) {
 		a.paneWidth, _ = c.Size()
 		if sidebarVisible {
 			a.sidebarWidth = min(a.sidebarWidth, max(180, a.paneWidth-420))
-			a.paneWidth -= a.sidebarWidth
 			a.renderSidebar(c, doc, pal, barH)
+			a.paneWidth -= a.sidebarWidth
 			if next := a.activeDoc(); next != doc {
 				doc = next
 				doc.refreshEditor()
@@ -766,12 +723,23 @@ func (doc *TabDoc) toggleSourceMode() {
 	}
 }
 
+func revealLabel() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "Reveal in Finder"
+	case "windows":
+		return "Show in File Explorer"
+	default:
+		return "Show in Folder"
+	}
+}
+
 func (a *App) documentMenu(m *ui.Menu) {
 	doc := a.activeDoc()
 	if doc == nil {
 		return
 	}
-	if m.Item("Reveal in Finder").Disabled(doc.Path == "").Chosen() {
+	if m.Item(revealLabel()).Disabled(doc.Path == "").Chosen() {
 		mygo.Shell.ShowItemInFolder(doc.Path)
 	}
 	m.Separator()
@@ -783,13 +751,17 @@ func (a *App) documentMenu(m *ui.Menu) {
 	if save.Chosen() {
 		a.SaveActive(false)
 	}
-	if m.Item("Save As…").Shortcut(ui.Cmd|ui.Shift, ui.KeyS).Disabled(readOnly).Chosen() {
+	saveAs := m.Item("Save As…").Shortcut(ui.Cmd|ui.Shift, ui.KeyS).Disabled(readOnly)
+	if doc.Kind == KindExcel && doc.delimited() {
+		saveAs.Trailing("XLSX")
+	}
+	if saveAs.Chosen() {
 		a.SaveActive(true)
 	}
-	if m.Item("Export PDF…").Shortcut(ui.Cmd|ui.Shift, ui.KeyE).Disabled(!doc.canExport() || doc.LargeText != nil).Chosen() {
+	if m.Item("Export PDF…").Shortcut(ui.Cmd|ui.Shift, ui.KeyE).Disabled(!doc.canExport()).Chosen() {
 		a.ExportActivePDF()
 	}
-	if doc.editingMarkdown() {
+	if doc.editingMarkdown() && (doc.MDMode != mdSource || !a.shortcut) {
 		m.Separator()
 		label := "Source Code Mode"
 		if doc.MDMode == mdSource {
@@ -799,7 +771,7 @@ func (a *App) documentMenu(m *ui.Menu) {
 			doc.toggleSourceMode()
 		}
 	}
-	a.viewMenu(m, doc, true)
+	a.fileViewMenu(m, doc)
 	m.Separator()
 	if m.Item("New Tab").Shortcut(ui.Cmd, ui.KeyT).Chosen() {
 		a.newTab()
@@ -856,7 +828,7 @@ func (a *App) renderTabBar(c *ui.Context, pal theme.Palette) {
 		if closeIdx >= 0 {
 			a.closeTab(closeIdx)
 		}
-		b := sidebarButton(c.Key("new"), pal, "New Tab (⌘T)").Label("New Tab").Size(28, 26).Radius(0).
+		b := sidebarButton(c.Key("new"), pal, "New Tab ("+ui.ShortcutText(ui.Cmd, ui.KeyT)+")").Label("New Tab").Size(28, 26).Radius(0).
 			KeyShortcuts(ui.Cmd, ui.KeyT).BorderWidth(0, 0, 1, 1).BorderColor(line)
 		if b.Hovered() {
 			b.Background(pal.FileSelection)
@@ -872,34 +844,50 @@ func (a *App) renderTabBar(c *ui.Context, pal theme.Palette) {
 
 const footerHeight = 30
 
+func (a *App) hasMore(d *TabDoc) bool {
+	return !d.Presenting && a.accessoryDocID == d.ID && a.more != 0
+}
+
 func (a *App) commandItems() []command.Item {
 	openTitle := "Open File…"
 	if osutil.SupportsUnifiedOpen {
 		openTitle = "Open…"
 	}
-	items := []command.Item{
-		{ID: "file.open", Title: openTitle, Detail: "Word, Excel, PowerPoint, Markdown, PDF, images, code and folders", Keywords: "open load file folder image photo png jpg jpeg svg webp gif bmp", Shortcut: command.Shortcut{Mods: ui.Cmd, Key: ui.KeyO}},
-		{ID: "file.openfolder", Title: "Open Folder… (Workspace Sidebar)", Keywords: "open folder directory workspace"},
+	items := make([]command.Item, 0, 24+len(a.tabs))
+	add := func(id, title string) *command.Item {
+		items = append(items, command.Item{ID: id, Title: title})
+		return &items[len(items)-1]
 	}
+	open := add("file.open", openTitle)
+	open.Detail = "Word, Excel, PowerPoint, Markdown, PDF, images, code and folders"
+	open.Keywords = "open load file folder image photo png jpg jpeg svg webp gif bmp"
+	open.Shortcut = command.Shortcut{Mods: ui.Cmd, Key: ui.KeyO}
+	add("file.openfolder", "Open Folder… (Workspace Sidebar)").Keywords = "open folder directory workspace"
 	for _, opt := range NewFileOptions() {
-		items = append(items, command.Item{ID: opt.id, Title: "New " + opt.Name, Detail: opt.detail, Keywords: "new file " + opt.keywords})
+		newFile := add(opt.id, "New "+opt.Name)
+		newFile.Detail, newFile.Keywords = opt.detail, "new file "+opt.keywords
 	}
-	items = append(items,
-		command.Item{ID: "view.sidebar", Title: "Toggle Sidebar", Keywords: "workspace files", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyL}},
-		command.Item{ID: "view.sidebar.search", Title: "Search Files", Keywords: "filter workspace sidebar", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyF}},
-	)
+	sidebar := add("view.sidebar", "Toggle Sidebar")
+	sidebar.Keywords = "workspace files"
+	sidebar.Shortcut = command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyL}
+	search := add("view.sidebar.search", "Search Files")
+	search.Keywords = "filter workspace sidebar"
+	search.Shortcut = command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyF}
 	if d := a.activeDoc(); d != nil {
 		if d.canSave() {
-			items = append(items,
-				command.Item{ID: "file.save", Title: "Save", Detail: "Save current document", Keywords: "save write", Shortcut: command.Shortcut{Mods: ui.Cmd, Key: ui.KeyS}},
-				command.Item{ID: "file.saveas", Title: "Save As…", Detail: "Save to a new file path", Keywords: "save as", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyS}},
-			)
+			save := add("file.save", "Save")
+			save.Detail, save.Keywords = "Save current document", "save write"
+			save.Shortcut = command.Shortcut{Mods: ui.Cmd, Key: ui.KeyS}
+			saveAs := add("file.saveas", "Save As…")
+			saveAs.Detail, saveAs.Keywords = "Save to a new file path", "save as"
+			saveAs.Shortcut = command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyS}
 		}
 		if d.canExport() {
-			items = append(items, command.Item{ID: "file.pdf", Title: "Export Vector PDF & Preview", Detail: "Open the PDF after exporting", Keywords: "export pdf print", Shortcut: command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyE}})
+			export := add("file.pdf", "Export Vector PDF & Preview")
+			export.Detail, export.Keywords = "Open the PDF after exporting", "export pdf print"
+			export.Shortcut = command.Shortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyE}
 		}
-		add := func(id, title string) { items = append(items, command.Item{ID: id, Title: title}) }
-		if d.hasMoreActions() {
+		if a.hasMore(d) {
 			add("view.more", "More document actions…")
 		}
 		switch d.Kind {
@@ -913,25 +901,34 @@ func (a *App) commandItems() []command.Item {
 			add("conv.md2docx", "Convert Markdown → Word (.docx)")
 			add("conv.md2pptx", "Convert Markdown → PowerPoint (.pptx)")
 		case KindWord, KindPPT, KindExcel:
-			add("tools", "Toggle formatting and insert tools")
+			if !d.Presenting {
+				add("tools", "Toggle formatting and insert tools")
+			}
 		case KindCode:
-			items = append(items, command.Item{ID: "language", Title: changeLanguage, Detail: d.CodeLang, Keywords: "syntax highlighting"})
+			language := add("language", changeLanguage)
+			language.Detail, language.Keywords = d.CodeLang, "syntax highlighting"
 			if d.Editor != nil {
 				add("wrap", "Toggle word wrap")
-				add("goto", "Go to line")
 				add("copy", "Copy selection or line")
 			}
+			if d.Editor != nil || d.LargeText != nil {
+				add("goto", "Go to line")
+			}
 		}
-		if d.hasOutline() {
-			add("outline", "Show document navigation")
+		if !d.Presenting && d.hasOutline() {
+			if d.Kind == KindPDF {
+				add("pages", "Toggle Pages")
+			} else {
+				add("outline", "Show document navigation")
+			}
 		}
 	}
 	if a.tabsOnly {
-		items = nil
+		items = items[:0]
 	}
 	for _, d := range a.tabs {
 		if len(a.tabs) > 1 {
-			items = append(items, command.Item{ID: fmt.Sprintf("tab.%d", d.ID), Title: "Switch to " + d.filename(), Detail: d.Path})
+			add(fmt.Sprintf("tab.%d", d.ID), "Switch to "+d.filename()).Detail = d.Path
 		}
 	}
 	return items
@@ -947,11 +944,14 @@ func (a *App) runCommand(c *ui.Context, id string) {
 			}
 		}
 		switch id {
+		case "pages":
+			a.togglePages()
+			return
 		case "outline":
 			a.showOutlineSidebar()
 			return
 		case "view.more":
-			a.moreOpen = true
+			a.moreOpen = a.hasMore(d)
 			return
 		case "view.outline", "view.count":
 			a.outlinePopoverOpen, a.wordCountOpen = id == "view.outline", id == "view.count"
@@ -970,6 +970,8 @@ func (a *App) runCommand(c *ui.Context, id string) {
 		case "goto":
 			if d.Editor != nil {
 				d.Editor.Run(editor.GoToLine)
+			} else if d.LargeText != nil {
+				d.openLineJump()
 			}
 			return
 		case "copy":

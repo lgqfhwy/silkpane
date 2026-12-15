@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -12,7 +13,7 @@ func checkDocumentMenus(t *testing.T, tt *ui.Tester) {
 	t.Helper()
 	tt.Move(390, 15)
 	for _, label := range []string{"Document actions", "More"} {
-		if label == "More" && tt.HasText("Outline") {
+		if _, visible := tt.Find(label); label == "More" && !visible {
 			continue
 		}
 		sidebarClick(t, tt, label)
@@ -83,6 +84,8 @@ func TestTitleFilenameStaysCentered(t *testing.T) {
 			label := "More"
 			if kind == KindMarkdown {
 				label = "Reading view"
+			} else if kind == KindCode {
+				label = "Toggle sidebar"
 			}
 			dots, ok := tt.Find(label)
 			if !ok || dots.X < title.Bounds.X+title.Bounds.W+12 {
@@ -125,7 +128,7 @@ func TestTitleActionsFromKeyboard(t *testing.T) {
 	tt.Type("More document actions")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if items := tt.Menu(); !slices.Contains(items, "Format") || !slices.Contains(items, "Word Count") {
+	if items := tt.Menu(); slices.Contains(items, "Format") || !slices.Contains(items, "Word Count") {
 		t.Fatalf("expected document actions, got %v", items)
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -215,5 +218,234 @@ func TestMarkdownOutlineInNarrowWindow(t *testing.T) {
 	sidebarClick(t, tt, "Toggle sidebar")
 	if a.showSidebar {
 		t.Fatal("narrow window lost its independent sidebar toggle")
+	}
+}
+
+func hasCommand(a *App, id string) bool {
+	for _, item := range a.commandItems() {
+		if item.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func TestAdaptiveDocumentActions(t *testing.T) {
+	for _, tc := range []struct {
+		file, action string
+	}{
+		{"word/format.docx", "Format"},
+		{"excel/formula.xlsx", "Format"},
+		{"excel/no-macros.xlsm", "Format"},
+		{"excel/quoted.csv", "Table"},
+		{"excel/tabs.tsv", "Table"},
+		{"powerpoint/two-slides.pptx", "Present"},
+		{"code/total.ts", ""},
+		{"code/config.json", ""},
+		{"markdown/outline.md", "Exit Source Code Mode"},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			a := NewApp()
+			a.OpenPath("../../../testdata/" + tc.file)
+			d := a.activeDoc()
+			if d == nil {
+				t.Fatal(a.failure)
+			}
+			defer d.Close()
+			if d.Kind == KindMarkdown {
+				d.MDMode = mdSource
+			}
+			tt := ui.NewTester(a.View, 1180, 580)
+			tt.SetPreferences(ui.Preferences{NoHover: true, ReduceMotion: true})
+			tt.Move(380, 320)
+			for _, narrow := range []bool{false, true} {
+				if narrow {
+					d.Title = strings.Repeat("Quarterly update ", 8) + filepath.Ext(tc.file)
+					a.showSidebar = true
+					tt.SetTitleBar(ui.TitleBar{Right: 138, Height: 40})
+					tt.SetSize(720, 520)
+				}
+				tt.Frame()
+				_, direct := tt.Find(tc.action)
+				if tc.action != "" && direct == narrow {
+					t.Fatalf("%s shortcut visible=%t, narrow=%t", tc.action, direct, narrow)
+				}
+				_, more := tt.Find("More")
+				if hasCommand(a, "view.more") != more {
+					t.Fatal("palette and title bar disagree")
+				}
+				if !narrow && (tc.action == "Table" || d.Kind == KindCode) && more {
+					t.Fatal("empty More")
+				}
+				if !narrow && (tc.action == "Format" || tc.action == "Table") {
+					sidebarClick(t, tt, tc.action)
+					if node, ok := tt.AccessByRole(ui.RoleToggleButton, tc.action); !ok || !node.Checked {
+						t.Fatal("tools not checked")
+					}
+				}
+				seen := map[string]bool{}
+				if direct && tc.action != "" {
+					seen[tc.action] = true
+				}
+				for _, label := range []string{"Document actions", "More"} {
+					if label == "More" && !more {
+						continue
+					}
+					sidebarClick(t, tt, label)
+					items := tt.Menu()
+					if len(items) == 0 || items[0] == "-" || items[len(items)-1] == "-" {
+						t.Fatalf("invalid %s: %q", label, items)
+					}
+					for _, item := range items {
+						if item == "-" {
+							continue
+						}
+						if seen[item] {
+							t.Fatalf("duplicate %q in %s %q", item, label, items)
+						}
+						seen[item] = true
+					}
+					if narrow && label == "More" && d.tools {
+						if node, ok := tt.Access(tc.action); !ok || !node.Checked {
+							t.Fatalf("missing checked %s in %q", tc.action, items)
+						}
+					}
+					if label == "Document actions" && tc.action == "Table" && !tt.HasText("XLSX") {
+						t.Fatal("Save As lacks XLSX hint")
+					}
+					tt.Key(0, ui.KeyEscape)
+					tt.Frame()
+					if a.moreOpen || a.titleMenuOpen {
+						t.Fatal("Escape left a menu open")
+					}
+				}
+				if tc.action != "" && !seen[tc.action] {
+					t.Fatal("lost", tc.action)
+				}
+				if d.Kind == KindPPT && (!seen["New Slide"] || !seen["Pin Slides to Sidebar"] || !seen["Slides"]) {
+					t.Fatal(seen)
+				}
+				if d.Kind == KindCode && (!seen[changeLanguage] || !seen["Soft Wrap"]) {
+					t.Fatal(seen)
+				}
+				if seen["Save as XLSX…"] {
+					t.Fatal("duplicate Save As")
+				}
+				if narrow && d.Kind != KindMarkdown && !seen["Toggle Sidebar"] {
+					t.Fatal("lost sidebar access")
+				}
+			}
+		})
+	}
+}
+
+func TestMoreDismissedWhenAnchorDisappears(t *testing.T) {
+	a := NewApp()
+	a.OpenPath("../../../testdata/excel/quoted.csv")
+	d := a.activeDoc()
+	defer d.Close()
+	tt := ui.NewTester(a.View, 720, 480)
+	d.Title = strings.Repeat("data", 24) + ".csv"
+	tt.Frame()
+	clickTitleButton(t, tt, "More")
+	if !slices.Contains(tt.Menu(), "Table") {
+		t.Fatal(tt.Menu())
+	}
+	d.Title = "data.csv"
+	tt.Frame()
+	if a.moreOpen || len(tt.Menu()) != 0 || hasCommand(a, "view.more") {
+		t.Fatal("stale menu after reflow")
+	}
+	a.NewSample(KindPPT)
+	tt.Frame()
+	clickTitleButton(t, tt, "Present")
+	tt.Frame()
+	if !a.activeDoc().Presenting {
+		t.Fatal("did not enter presentation")
+	}
+	tt.Key(ui.Cmd, ui.KeyK)
+	for _, id := range []string{"view.more", "tools", "outline"} {
+		if hasCommand(a, id) {
+			t.Fatal("hidden presentation action", id)
+		}
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.moreOpen || len(tt.Menu()) != 0 || a.activeDoc().Presenting {
+		t.Fatal("presentation left a deferred menu")
+	}
+}
+
+func TestNoHoverSidebarSearchTargets(t *testing.T) {
+	a := NewApp()
+	a.NewSample(KindMarkdown)
+	a.showOutlineSidebar()
+	tt := ui.NewTester(a.View, 900, 560)
+	tt.SetPreferences(ui.Preferences{NoHover: true})
+	tt.Move(660, 300)
+	sidebarClick(t, tt, "Toggle outline search")
+	tt.Type("term")
+	if !tt.Focused("Search outline") {
+		t.Fatal("outline search missing")
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyF)
+	tt.Frame()
+	if a.outlineOpen || a.fileFilter != "" || !tt.Focused("Search files") {
+		t.Fatal("Search Files did not target files")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.searchOpen {
+		t.Fatal("Escape did not close file search")
+	}
+}
+
+func TestFormatMovesAtMeasuredThreshold(t *testing.T) {
+	a := NewApp()
+	a.NewBlank(KindWord)
+	d := a.activeDoc()
+	d.Title, d.Dirty = "Quarterly planning notes and action items.docx", true
+	a.showSidebar = true
+	tt := ui.NewTester(a.View, 1280, 520)
+	tt.SetPreferences(ui.Preferences{NoHover: true, ReduceMotion: true})
+	// Locate the transition using the platform font's measured width.
+	direct := func(width int) bool {
+		tt.SetSize(width, 520)
+		tt.Frame()
+		_, ok := tt.AccessByRole(ui.RoleToggleButton, "Format")
+		return ok
+	}
+	lo, hi := 720, 1280
+	if direct(lo) || !direct(hi) {
+		t.Fatal("expected both overflow and direct format layouts")
+	}
+	for hi-lo > 1 {
+		mid := (lo + hi) / 2
+		if direct(mid) {
+			hi = mid
+		} else {
+			lo = mid
+		}
+	}
+	for _, w := range []int{hi, lo, hi} {
+		visible := direct(w)
+		clickTitleButton(t, tt, "More")
+		if visible == slices.Contains(tt.Menu(), "Format") {
+			t.Fatalf("width %d, direct=%v, menu=%q", w, visible, tt.Menu())
+		}
+		tt.Key(0, ui.KeyEscape)
+	}
+}
+
+func TestLockedPDFHasNoPageOrZoomActions(t *testing.T) {
+	a := NewApp()
+	d := &TabDoc{ID: 1, Kind: KindPDF, Title: "locked.pdf", PDFNative: &nativePDFDoc{locked: true, pageCount: 3}}
+	a.tabs = []*TabDoc{d}
+	tt := ui.NewTester(a.View, 960, 540)
+	tt.Move(460, 15)
+	_, pages := tt.Find("Pages")
+	_, dots := tt.Find("More")
+	if pages || dots || hasCommand(a, "pages") || d.canZoom() || d.canFindPDF() {
+		t.Fatal("locked PDF exposed unavailable actions")
 	}
 }

@@ -2,4 +2,6 @@
 
 package shell
 
+const nativePDFOnly = true
+
 type fallbackPDFHandle struct{}

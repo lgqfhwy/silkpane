@@ -108,7 +108,7 @@ func TestWindowChrome(t *testing.T) {
 			t.Fatalf("closed title bar %+v, toggle %+v, insets %+v", closed, bounds("Toggle sidebar"), tb)
 		}
 		toggle, ok := tt.AccessByRole(ui.RoleToggleButton, "Toggle sidebar")
-		if !ok || toggle.Checked || toggle.Description != "Toggle Sidebar (⌘⇧L)" || tt.HasText("☰") {
+		if !ok || toggle.Checked || toggle.Description != "Toggle Sidebar ("+ui.ShortcutText(ui.Cmd|ui.Shift, ui.KeyL)+")" || tt.HasText("☰") {
 			t.Fatal("collapsed sidebar control lacks its vector glyph or tooltip")
 		}
 		clickCodeControl(t, tt, "Toggle sidebar")
@@ -1222,7 +1222,7 @@ func TestDocumentChromeByFormat(t *testing.T) {
 				t.Fatalf("Word Count visible=%v for %s", ok, kind.Badge())
 			}
 			// The empty PDF fixture has no document actions until it loads.
-			if _, more := tt.Find("More"); more != (!calm && kind != shell.KindPDF) {
+			if _, more := tt.Find("More"); more != (!calm && kind != shell.KindPDF && kind != shell.KindCode) {
 				t.Fatalf("More visible=%v for %s", more, kind.Badge())
 			}
 			if _, outline := tt.Find("Outline"); outline != calm {
@@ -1319,7 +1319,7 @@ func TestFlatTabChrome(t *testing.T) {
 		t.Fatalf("tab bar %+v", tabs)
 	}
 	plus, ok := tt.AccessByRole(ui.RoleButton, "New Tab")
-	if !ok || plus.Bounds != (ui.Rect{X: 972, Y: 32, W: 28, H: 26}) || plus.Description != "New Tab (⌘T)" {
+	if !ok || plus.Bounds != (ui.Rect{X: 972, Y: 32, W: 28, H: 26}) || plus.Description != "New Tab ("+ui.ShortcutText(ui.Cmd, ui.KeyT)+")" {
 		t.Fatalf("new tab %+v", plus)
 	}
 	img := tt.Image()
@@ -1468,25 +1468,27 @@ func TestDocumentTitleProxyAndMenu(t *testing.T) {
 	if inkCount(chevron, tt.Image()) == 0 {
 		t.Fatal("chevron disappeared from open menu")
 	}
-	want := []string{"Reveal in Finder", "-", "Save", "Save As…", "Export PDF…", "-", "Source Code Mode", "-", "Document Navigation", "-", "New Tab", "Close Tab"}
+	reveal := "Show in Folder"
+	if runtime.GOOS == "windows" {
+		reveal = "Show in File Explorer"
+	} else if runtime.GOOS == "darwin" {
+		reveal = "Reveal in Finder"
+	}
+	want := []string{reveal, "-", "Save", "Save As…", "Export PDF…", "-", "Source Code Mode", "-", "Document Navigation", "-", "New Tab", "Close Tab"}
 	if got := tt.Menu(); !slices.Equal(got, want) {
 		t.Fatalf("title menu %v", got)
 	}
-	if n, ok := tt.Access("Reveal in Finder"); !ok || n.Disabled {
+	if n, ok := tt.Access(reveal); !ok || n.Disabled {
 		t.Fatal("saved document cannot be revealed")
 	}
 	if err := tt.ChooseMenuItem("Source Code Mode"); err != nil {
 		t.Fatal(err)
 	}
-	clickCodeControl(t, tt, "Document actions")
-	if err := tt.ChooseMenuItem("Exit Source Code Mode"); err != nil {
-		t.Fatal(err)
-	}
+	tt.Move(500, 15)
+	clickCodeControl(t, tt, "Exit Source Code Mode")
 	tt.Key(ui.Cmd, ui.KeySlash)
-	clickCodeControl(t, tt, "Document actions")
-	if err := tt.ChooseMenuItem("Exit Source Code Mode"); err != nil {
-		t.Fatal(err)
-	}
+	tt.Move(500, 15)
+	clickCodeControl(t, tt, "Exit Source Code Mode")
 	tt.ClickAt(450, 95)
 	tt.Type("edited")
 	tt.Frame()
@@ -1504,7 +1506,7 @@ func TestDocumentTitleProxyAndMenu(t *testing.T) {
 	app.NewSample(shell.KindCode)
 	tt.Frame()
 	clickCodeControl(t, tt, "Document actions")
-	if n, ok := tt.Access("Reveal in Finder"); !ok || !n.Disabled || tt.HasText("Source Code Mode") {
+	if n, ok := tt.Access(reveal); !ok || !n.Disabled || tt.HasText("Source Code Mode") {
 		t.Fatal("incorrect untitled code menu")
 	}
 }
