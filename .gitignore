@@ -3,3 +3,7 @@
 dist/
 *.tmp
 .DS_Store
+
+# The large media originals are restored by scripts/fetch-showcase-media.py.
+/test_file/Films/*.mp4
+/test_file/Images/*.jpg
