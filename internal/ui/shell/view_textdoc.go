@@ -14,6 +14,10 @@ type pageScrollKey struct {
 	tab  int
 }
 
+func (doc *TabDoc) openLineJump() {
+	doc.jumpToLine, doc.findOpen, doc.findFocus = true, true, true
+}
+
 func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 	const rowH float32 = 22
 	const gutterW float32 = 72
@@ -27,9 +31,7 @@ func (a *App) renderLargeTextCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 			doc.findFocus = true
 		}
 		if c.Shortcut(ui.Cmd, ui.KeyG) {
-			doc.jumpToLine = true
-			doc.findOpen = true
-			doc.findFocus = true
+			doc.openLineJump()
 		}
 	}
 	ui.Column(c).Grow(1).FillWidth().Background(pal.PaperBg).Children(func() {

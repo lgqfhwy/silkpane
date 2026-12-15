@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"math"
 	"sync"
 	"unsafe"
 
@@ -35,6 +36,8 @@ var (
 		cgPDFDocumentIsEncrypted      func(doc uintptr) bool
 		cgPDFDocumentIsUnlocked       func(doc uintptr) bool
 		cgPDFDocumentUnlockPassword   func(doc uintptr, password *byte) bool
+		cgPDFPageGetRotationAngle     func(uintptr) int32
+		cgContextRotateCTM            func(uintptr, float64)
 		cgPDFPageGetBoxRect           func(page uintptr, box int32) cgRect
 		cgBitmapContextCreate         func(data unsafe.Pointer, w, h, bitsPerComponent, bytesPerRow int, space uintptr, info uint32) uintptr
 		cgContextRelease              func(ctx uintptr)
@@ -81,6 +84,8 @@ func initDarwinPDF() error {
 		bind(cg, &cgAPI.cgPDFDocumentIsEncrypted, "CGPDFDocumentIsEncrypted")
 		bind(cg, &cgAPI.cgPDFDocumentIsUnlocked, "CGPDFDocumentIsUnlocked")
 		bind(cg, &cgAPI.cgPDFDocumentUnlockPassword, "CGPDFDocumentUnlockWithPassword")
+		bind(cg, &cgAPI.cgPDFPageGetRotationAngle, "CGPDFPageGetRotationAngle")
+		bind(cg, &cgAPI.cgContextRotateCTM, "CGContextRotateCTM")
 		bind(cg, &cgAPI.cgPDFPageGetBoxRect, "CGPDFPageGetBoxRect")
 		bind(cg, &cgAPI.cgBitmapContextCreate, "CGBitmapContextCreate")
 		bind(cg, &cgAPI.cgContextRelease, "CGContextRelease")
@@ -126,6 +131,9 @@ func openPlatformBackend(path string) (Backend, error) {
 		if page != 0 {
 			box := cgAPI.cgPDFPageGetBoxRect(page, cgPDFMediaBox)
 			if box.w > 0 && box.h > 0 {
+				if cgAPI.cgPDFPageGetRotationAngle(page)%180 != 0 {
+					box.w, box.h = box.h, box.w
+				}
 				sizes[i] = PageSize{Width: box.w, Height: box.h}
 				continue
 			}
@@ -183,26 +191,11 @@ func (b *darwinPDFBackend) RenderPage(pageIdx int, scale float64) (*image.RGBA, 
 	if box.w <= 0 || box.h <= 0 {
 		box = cgRect{w: 595, h: 842}
 	}
-	w := int(box.w*scale + 0.5)
-	h := int(box.h*scale + 0.5)
-	if w < 1 {
-		w = 1
-	}
-	if h < 1 {
-		h = 1
-	}
-	// Cap single page raster buffer to protect memory on huge zoom levels.
-	const maxDim = 4096
-	if w > maxDim {
-		scale = float64(maxDim) / box.w
-		w = maxDim
-		h = int(box.h*scale + 0.5)
-	}
-	if h > maxDim {
-		scale = float64(maxDim) / box.h
-		h = maxDim
-		w = int(box.w*scale + 0.5)
-	}
+	// Cap the raster buffer after accounting for the page's intrinsic rotation.
+	size := b.sizes[pageIdx]
+	scale = min(scale, 4096/max(size.Width, size.Height))
+	w := max(1, int(size.Width*scale+0.5))
+	h := max(1, int(size.Height*scale+0.5))
 
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	cs := cgAPI.cgColorSpaceCreateDeviceRGB()
@@ -228,6 +221,18 @@ func (b *darwinPDFBackend) RenderPage(pageIdx int, scale float64) (*image.RGBA, 
 
 	// Scale PDF points into pixel coordinates and normalize page origin.
 	cgAPI.cgContextScaleCTM(ctx, scale, scale)
+	rotation := (cgAPI.cgPDFPageGetRotationAngle(page)%360 + 360) % 360
+	switch rotation {
+	case 90:
+		cgAPI.cgContextTranslateCTM(ctx, 0, box.w)
+	case 180:
+		cgAPI.cgContextTranslateCTM(ctx, box.w, box.h)
+	case 270:
+		cgAPI.cgContextTranslateCTM(ctx, box.h, 0)
+	}
+	if rotation != 0 {
+		cgAPI.cgContextRotateCTM(ctx, -float64(rotation)*math.Pi/180)
+	}
 	if box.x != 0 || box.y != 0 {
 		cgAPI.cgContextTranslateCTM(ctx, -box.x, -box.y)
 	}

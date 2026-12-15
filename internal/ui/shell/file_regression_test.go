@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,6 +70,7 @@ func TestFileRegressions(t *testing.T) {
 				t.Fatalf("unexpected outline: %+v", h)
 			}
 		}},
+		"pdf/fit-width.pdf": {KindPDF, checkFitWidth},
 		"pdf/two-pages.pdf": {KindPDF, func(t *testing.T, d *TabDoc) {
 			if _, pages := d.pdfPages(); pages != 2 {
 				t.Fatalf("got %d PDF pages, want 2", pages)
@@ -96,6 +98,19 @@ func TestFileRegressions(t *testing.T) {
 			}
 			if len(data) < 12 || string(data[4:8]) != "ftyp" || !bytes.Contains(data, []byte("mdat")) {
 				t.Fatal("missing MP4 file type or media data")
+			}
+		}},
+		"word/format.docx": {KindWord, func(t *testing.T, d *TabDoc) {
+			a := NewApp()
+			a.tabs = []*TabDoc{d}
+			tt := ui.NewTester(a.View, 1180, 580)
+			tt.Move(500, 15)
+			if _, ok := tt.AccessByRole(ui.RoleToggleButton, "Format"); !ok {
+				t.Fatal("missing wide Format shortcut")
+			}
+			sidebarClick(t, tt, "More")
+			if items := tt.Menu(); slices.Contains(items, "Format") || !slices.Contains(items, "Word Count") {
+				t.Fatalf("unexpected wide Word menu %v", items)
 			}
 		}},
 		"word/table.docx": {KindWord, func(t *testing.T, d *TabDoc) {
@@ -171,6 +186,116 @@ func (tc fileCase) run(t *testing.T, path string) {
 		}
 		t.Run("reopen", func(t *testing.T) { open(t, copyPath) })
 	}
+}
+
+func checkFitWidth(t *testing.T, d *TabDoc) {
+	if _, n := d.pdfPages(); n != 3 {
+		t.Fatalf("got %d pages", n)
+	}
+	// Exercise the bitmap surface even when the fixture opened with PDFKit.
+	a := NewApp()
+	a.OpenPath(d.Path)
+	doc := a.activeDoc()
+	if doc == nil {
+		t.Fatal(a.failure)
+	}
+	defer doc.Close()
+	tt := ui.NewTester(a.View, 960, 520)
+	tt.Move(500, 15)
+	sidebarClick(t, tt, "More")
+	if items := tt.Menu(); slices.Contains(items, "Pages") || slices.Contains(items, "Document Navigation") {
+		t.Errorf("page counter already toggles navigation, got %v", items)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if doc.PDFNative != nil {
+		return // Native-only builds need a window to measure the page.
+	}
+	for _, width := range []int{960, 721} {
+		tt.SetSize(width, 520)
+		tt.Frame()
+		if doc.PDFZoom*640 != float64(width) || doc.PDFScroll.MaxX != 0 {
+			t.Errorf("viewport %d, page width %g, horizontal scroll %g", width, doc.PDFZoom*640, doc.PDFScroll.MaxX)
+		}
+	}
+	// Check actual edge pixels too. A centered or clipped canvas can have
+	// the correct logical width while cutting off the page on one side.
+	checkEdges := func(left, right int) {
+		t.Helper()
+		awaitSidebar(t, tt, func() bool {
+			im := tt.Image()
+			scale := im.Bounds().Dx() / 721
+			for _, x := range []int{left * scale, (right+1)*scale - 1} {
+				p := im.RGBAAt(x, 220*scale)
+				if p.R > 50 || p.G < 75 || p.B < 65 {
+					return false
+				}
+			}
+			return true
+		})
+	}
+	checkEdges(0, 720)
+	tt.SetScale(2)
+	tt.Frame()
+	checkEdges(0, 720)
+	tt.Key(ui.Cmd, ui.KeyF)
+	if doc.findOpen {
+		t.Fatal("bitmap view opened an invisible search bar")
+	}
+	doc.PDFScroll.Y = doc.pageOffsets[1] + float32(100*doc.PDFZoom)
+	tt.Frame()
+	checkEdges(0, 720) // Landscape media box with 90-degree page rotation.
+	clickTitleButton(t, tt, "Pages")
+	tt.Frame()
+	if !a.outlineOpen || doc.PDFZoom*640 != float64(721-a.sidebarWidth) || doc.PDFScroll.MaxX != 0 {
+		t.Fatalf("fit after sidebar toggle: %v, %+v", doc.PDFZoom, doc.PDFScroll)
+	}
+	checkEdges(int(a.sidebarWidth), 720)
+	anchor := func() {
+		t.Helper()
+		offset := (doc.PDFScroll.Y - doc.pageOffsets[1]) / float32(doc.PDFZoom)
+		if offset < 99 || offset > 101 {
+			t.Fatalf("lost page 2 anchor: %v", offset)
+		}
+	}
+	anchor()
+	tt.Key(ui.Cmd, ui.Key0)
+	tt.Frame()
+	tt.SetSize(1180, 520)
+	tt.Frame()
+	if doc.PDFZoom != 1 {
+		t.Fatal("resize changed Actual Size")
+	}
+	tt.Key(ui.Cmd, ui.KeyEqual)
+	tt.Frame()
+	if doc.PDFZoom != 1.25 {
+		t.Fatal("manual zoom lost")
+	}
+	tt.Key(ui.Cmd, ui.Key9)
+	tt.Frame()
+	if doc.PDFZoom*640 != float64(1180-a.sidebarWidth) || doc.PDFScroll.MaxX != 0 {
+		t.Fatal("Fit to Width did not resume")
+	}
+	anchor()
+	a.NewBlank(KindCode)
+	tt.Frame()
+	a.CloseActiveTab()
+	tt.Frame()
+	anchor()
+	// Smaller sheets are centered, with a single scale for the document.
+	doc.PDFScroll.Y = doc.pageOffsets[2]
+	tt.Frame()
+	awaitSidebar(t, tt, func() bool {
+		im := tt.Image()
+		scale := im.Bounds().Dx() / 1180
+		inset := int((a.paneWidth-410*float32(doc.PDFZoom))/2) + 2
+		for _, x := range []int{int(a.sidebarWidth) + inset, 1179 - inset} {
+			p := im.RGBAAt(x*scale, 200*scale)
+			if p.R > 50 || p.G < 75 || p.B < 65 {
+				return false
+			}
+		}
+		return true
+	})
 }
 
 func codeFile(language, text string) fileCase {

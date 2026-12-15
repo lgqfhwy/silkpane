@@ -8,6 +8,12 @@ GOTOOLCHAIN=auto CGO_ENABLED=0 go test -count=1 -v ./internal/ui/shell -run '^Te
 
 Each file has a case in [TestFileRegressions](../internal/ui/shell/file_regression_test.go). The suite checks the selected viewer and the expected content or behavior. It saves editable files to a temporary directory, reopens them and repeats the checks. A missing file or a file without a case fails the suite.
 
+On a Mac with a window server, also run the offscreen PDFKit window test with the native release tags.
+
+```sh
+CGO_ENABLED=0 go test -count=1 -tags mygo_noinspector,mygo_nowebview,silkpane_native_pdf,silkpane_pdfkit_test ./internal/ui/shell -run '^TestPDFKitWindow$'
+```
+
 ## Adding a reported bug
 
 1. Reduce the issue to a small synthetic example. If you need a sanitized copy, remove private content, metadata, embedded files and external links. Never commit the original user file.
@@ -17,10 +23,10 @@ Each file has a case in [TestFileRegressions](../internal/ui/shell/file_regressi
 
 ## Coverage
 
-- Word, Excel and PowerPoint examples exercise table cells, formulas, delimited text and slide order. The XLSM file contains no VBA.
+- Word, Excel and PowerPoint examples exercise adaptive formatting controls, table cells, formulas, delimited text and slide order. The XLSM file contains no VBA.
 - Markdown checks the outline and live preview, including moving into and out of fenced code, literal code in quotes, nested formatting and reference links. Code covers language selection and UTF-16 text.
 - Images exercise the preview decoder for PNG, JPEG, GIF, BMP, WebP and SVG.
-- PDF checks the page count using the host viewer. Windows lacks a PDF backend and Linux needs Poppler.
+- PDF checks page count, rotation, width fitting and zoom changes. The teal border on the full-width pages should touch both edges of the viewport. Windows lacks a PDF backend and Linux needs Poppler.
 - Video checks that an MP4 opens as a lazy, read-only preview. Native codec playback requires a separate playback check.
 
-The committed samples are synthetic. The Office files were created with python-docx, XlsxWriter and python-pptx, the PDF with ReportLab, and the bitmap and video patterns with FFmpeg. Running the suite does not require those tools.
+The committed samples are synthetic. The minimal format.docx and fit-width.pdf fixtures were assembled directly from OOXML and PDF objects. The other Office files were created with python-docx, XlsxWriter and python-pptx, the PDF with ReportLab, and the bitmap and video patterns with FFmpeg. Running the suite does not require those tools.

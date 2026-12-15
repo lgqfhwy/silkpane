@@ -277,16 +277,16 @@ func (a *App) renderPicture(c *ui.Context, d *TabDoc, p theme.Palette) {
 	}
 	canvas := ui.Box(c.Key(d.ID)).Fill().Clip().Background(bg).Label("Image preview").Focusable().HandleInput(v.input).Draw(v.paint)
 	canvas.ContextMenu(func(m *ui.Menu) {
-		if m.Item("Fit to window").Shortcut(ui.Cmd, ui.Key9).Chosen() {
+		if m.Item(fitWindow).Shortcut(ui.Cmd, ui.Key9).Chosen() {
 			v.fitWindow()
 		}
-		if m.Item("Actual pixels").Shortcut(ui.Cmd, ui.Key0).Chosen() {
+		if m.Item(actualPixels).Shortcut(ui.Cmd, ui.Key0).Chosen() {
 			v.zoomKey(ui.Key0)
 		}
 		if pictureExt(d.Path) == "svg" {
 			a.svgMenu(m, d)
 		}
-		if m.Item("Transparency grid").Checked(v.grid).Chosen() {
+		if m.Item(gridLabel).Checked(v.grid).Chosen() {
 			v.grid = !v.grid
 		}
 	})

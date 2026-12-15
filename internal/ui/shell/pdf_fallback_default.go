@@ -4,6 +4,7 @@ package shell
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/egoist/mygo/ui"
 
@@ -63,54 +64,73 @@ func (a *App) renderPDFBitmapCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 		return
 	}
 	nPages := pd.PageCount()
-	const pageGap float32 = 20
-
-	pageY := make([]float32, nPages)
-	pageW := make([]float32, nPages)
-	pageH := make([]float32, nPages)
-	curY := float32(28)
-	maxPageW := float32(0)
-	for i := 0; i < nPages; i++ {
-		sz := pd.PageSize(i)
-		w := float32(sz.Width * doc.PDFZoom)
-		h := float32(sz.Height * doc.PDFZoom)
-		pageY[i] = curY
-		pageW[i] = w
-		pageH[i] = h
-		if w > maxPageW {
-			maxPageW = w
-		}
-		curY += h + pageGap
+	if nPages == 0 || a.paneWidth <= 0 {
+		return
 	}
-	doc.pageOffsets = pageY
-	totalH := curY + 28
-
-	ui.ScrollBoth(c.Key("pdf-scroll")).TrackScroll(&doc.PDFScroll).Grow(1).FillWidth().Children(func() {
-		ui.Box(c.Key("pdf-canvas")).FillWidth().MinWidth(maxPageW + 48).Height(totalH).Draw(func(p *ui.Painter, r ui.Rect) {
+	if len(doc.pageOffsets) != nPages {
+		doc.pageOffsets = make([]float32, nPages)
+		doc.pdfWidest = 0
+		for i := range nPages {
+			doc.pdfWidest = max(doc.pdfWidest, pd.PageSize(i).Width)
+		}
+		doc.pdfLayoutZoom = 0
+	}
+	if doc.pdfWidest <= 0 {
+		return
+	}
+	if !doc.pdfManual {
+		doc.PDFZoom = float64(a.paneWidth) / doc.pdfWidest
+		doc.PDFScroll.X = 0
+	}
+	zoom := doc.PDFZoom
+	if prev := doc.pdfLayoutZoom; prev != zoom {
+		// Anchor the top visible point in page coordinates. The vertical gaps
+		// stay constant in screen points when the page scale changes.
+		const gap = 20
+		y := float32(28)
+		top := doc.PDFScroll.Y
+		for i, old := range doc.pageOffsets {
+			sz := pd.PageSize(i)
+			if prev > 0 && top >= old && (i+1 == nPages || top < doc.pageOffsets[i+1]) {
+				offset := top - old
+				within := min(offset, float32(sz.Height*prev))
+				doc.PDFScroll.Y = y + within*float32(zoom/prev) + (offset - within)
+			}
+			doc.pageOffsets[i] = y
+			y += float32(sz.Height*zoom) + gap
+		}
+		doc.pdfHeight = y - gap + 28
+		doc.pdfLayoutZoom = zoom
+	}
+	width := max(a.paneWidth, float32(doc.pdfWidest*zoom))
+	ui.ScrollBoth(c.Key(pageScrollKey{"pdf-scroll", doc.ID})).TrackScroll(&doc.PDFScroll).Grow(1).FillWidth().Children(func() {
+		ui.Box(c.Key("pdf-canvas")).Width(width).Height(doc.pdfHeight).Draw(func(p *ui.Painter, r ui.Rect) {
 			vis := p.Visible()
-			renderScale := doc.PDFZoom * float64(max(1, p.Scale()))
-			for i := 0; i < nPages; i++ {
-				py := r.Y + pageY[i]
-				ph := pageH[i]
-				pw := pageW[i]
-				if py+ph < vis.Y-200 || py > vis.Y+vis.H+200 {
+			renderScale := zoom * float64(max(1, p.Scale()))
+			first := sort.Search(nPages, func(i int) bool { return r.Y+doc.pageOffsets[i] > vis.Y-200 })
+			for i := max(0, first-1); i < nPages; i++ {
+				py := r.Y + doc.pageOffsets[i]
+				if py > vis.Y+vis.H+200 {
+					break
+				}
+				sz := pd.PageSize(i)
+				ph, pw := float32(sz.Height*zoom), float32(sz.Width*zoom)
+				if py+ph < vis.Y-200 {
 					continue
 				}
 				if py <= vis.Y+vis.H/3 && py+ph >= vis.Y {
 					doc.PDFCurPage = i
 				}
-				px := r.X + max(24, (r.W-pw)/2)
+				px := r.X + (r.W-pw)/2
 				pr := ui.Rect{X: px, Y: py, W: pw, H: ph}
-				p.Shadow(pr, 3, 0, 4, 16, 0, ui.RGBA(0, 0, 0, 0.12))
 
 				bm := pd.GetPageBitmap(i, renderScale)
 				if bm != nil {
 					p.Image(bm, pr, ui.FillBox)
 				} else {
-					p.Fill(pr, ui.RGB(255, 255, 255), 3)
+					p.Fill(pr, ui.RGB(255, 255, 255), 0)
 					p.Text(px+24, py+24, fmt.Sprintf("Rendering page %d…", i+1), 13, pal.TextMuted)
 				}
-				p.Stroke(pr, pal.Border, 3, 1)
 			}
 		})
 	})

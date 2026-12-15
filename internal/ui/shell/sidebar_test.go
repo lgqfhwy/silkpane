@@ -423,7 +423,7 @@ func TestSidebarNewFileCommitsPendingCell(t *testing.T) {
 	a.OpenFolder(dir)
 	a.OpenPath(path)
 	tt := ui.NewTester(a.View, 1400, 720)
-	chooseTitleAction(t, tt, "Table")
+	clickTitleButton(t, tt, "Table")
 	sidebarClick(t, tt, "Formula bar")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("changed")
@@ -804,7 +804,7 @@ func TestMarkdownSidebarHoverAndPopover(t *testing.T) {
 		}
 		tt.Move(700, 300)
 		check(true)
-		for _, label := range []string{"New File", "Search", "Reveal in Finder", "Open Folder…", "Refresh Folder", "Group By Folder", "Sort by Name", "Sort by Modification Date", "Recent Locations"} {
+		for _, label := range []string{"New File", "Search", revealLabel(), "Open Folder…", "Refresh Folder", "Group By Folder", "Sort by Name", "Sort by Modification Date", "Recent Locations"} {
 			if _, ok := tt.Access(label); !ok {
 				t.Fatalf("%s missing from %s menu", label, opener)
 			}
@@ -930,7 +930,7 @@ func TestMarkdownTitleAccessories(t *testing.T) {
 		t.Fatal("source mode lost the sidebar action")
 	}
 	exit, ok := tt.AccessByRole(ui.RoleButton, "Exit Source Code Mode")
-	if !ok || exit.Description != "Exit Source Code Mode (⌘/)" || exit.Bounds.X+exit.Bounds.W != book.X-6 {
+	if !ok || exit.Description != "Exit Source Code Mode ("+ui.ShortcutText(ui.Cmd, ui.KeySlash)+")" || exit.Bounds.X+exit.Bounds.W != book.X-6 {
 		t.Fatalf("source mode exit %+v", exit)
 	}
 	sidebarClick(t, tt, "Exit Source Code Mode")
@@ -1281,7 +1281,7 @@ func TestOutlineSearchAndCaretMarker(t *testing.T) {
 	sidebarClick(t, tt, "Second")
 	check("First", false)
 	check("Second", true)
-	sidebarClick(t, tt, "Toggle file search")
+	sidebarClick(t, tt, "Toggle outline search")
 	tt.Type("THI")
 	if !a.outlineOpen || !tt.Focused("Search outline") {
 		t.Fatal("outline search switched modes or lost focus")

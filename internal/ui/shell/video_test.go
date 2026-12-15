@@ -1,9 +1,11 @@
 package shell
 
 import (
+	"errors"
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -57,6 +59,11 @@ func TestVideoTab(t *testing.T) {
 	tt := ui.NewTester(a.View, 900, 550)
 	tt.Frame()
 	checkDocumentMenus(t, tt)
+	clickTitleButton(t, tt, "Document actions")
+	if !slices.Contains(tt.Menu(), "Open in default player") || hasCommand(a, "view.more") {
+		t.Fatal(tt.Menu())
+	}
+	tt.Key(0, ui.KeyEscape)
 	tt.Key(0, ui.KeySpace)
 	if p.Playing() {
 		t.Fatal("space did not pause")
@@ -122,6 +129,28 @@ func TestVideoTab(t *testing.T) {
 		t.Fatal("closed tab still playing")
 	}
 	a.CloseActiveTab()
+}
+
+func TestVideoRecoveryAction(t *testing.T) {
+	a := NewApp()
+	a.OpenPath("../../../testdata/video/pattern.mp4")
+	d := a.activeDoc()
+	defer d.Close()
+	d.video.err = errors.New("No decoder")
+	tt := ui.NewTester(a.View, 900, 540)
+	clickTitleButton(t, tt, "Document actions")
+	if slices.Contains(tt.Menu(), "Open in default player") || hasCommand(a, "view.more") {
+		t.Fatal(tt.Menu())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if _, ok := tt.Find("Open in default player"); !ok {
+		t.Fatal("missing playback recovery")
+	}
+	d.video.clip = &slideClip{}
+	tt.Frame()
+	if _, ok := tt.Find("Open in default player"); ok || !tt.HasText("Close preview") {
+		t.Fatal("embedded clip offered external player")
+	}
 }
 
 func TestMarkdownVideo(t *testing.T) {

@@ -60,6 +60,11 @@ func (a *App) renderTitleBar(c *ui.Context, d *TabDoc, p theme.Palette, height, 
 		width := min(560, max(1, limit), float32(math.Ceil(float64(natural)))+1)
 		room := a.paneWidth - edge - padding - center - width/2
 		shortcut := room >= titleShortcutWidth+titleGap
+		a.shortcut = shortcut
+		a.more = d.overflow(shortcut, sidebar)
+		if a.more == 0 {
+			a.moreOpen = false
+		}
 		if shortcut {
 			room -= titleShortcutWidth + titleGap
 		}
@@ -115,7 +120,7 @@ func (a *App) titleName(c *ui.Context, d *TabDoc, p theme.Palette, name string, 
 }
 
 func (a *App) sidebarToggle(c *ui.Context, p theme.Palette) ui.Element {
-	b := chromeButton(c.Key("toggle-sidebar"), p, "Toggle Sidebar (⌘⇧L)").Label("Toggle sidebar").Width(titleButton).KeepFocus().
+	b := chromeButton(c.Key("toggle-sidebar"), p, "Toggle Sidebar ("+ui.ShortcutText(ui.Cmd|ui.Shift, ui.KeyL)+")").Label("Toggle sidebar").Width(titleButton).KeepFocus().
 		Role(ui.RoleToggleButton).Checked(a.showSidebar).KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyL)
 	b.Children(func() { sidebarIcon(c, iconSidebar, p.TextMuted) })
 	if b.Clicked() {
@@ -159,16 +164,13 @@ func (a *App) titleActions(c *ui.Context, d *TabDoc, p theme.Palette, shortcut, 
 			a.outlinePopoverOpen, a.wordCountOpen = !a.outlinePopoverOpen, false
 		}
 		dots.Expanded(a.outlinePopoverOpen)
-	} else if sidebar && !d.hasMoreActions() {
+	} else if a.more == 0 {
 		a.sidebarToggle(c, p)
 		return
 	} else {
 		dots = chromeButton(c.Key("title-more"), p, "More").Width(titleButton).KeepFocus()
 		dots.PopoverMenuButton(func(m *ui.Menu) {
 			a.moreMenu(m, d)
-			if !sidebar && m.Item("Toggle Sidebar").Shortcut(ui.Cmd|ui.Shift, ui.KeyL).Chosen() {
-				a.ToggleSidebar()
-			}
 		}, ui.PopoverMenuButtonOptions{Open: &a.moreOpen, At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
 	}
 	dots.Children(func() { sidebarIcon(c, iconEllipsis, p.TextMuted) })
@@ -184,7 +186,7 @@ func (a *App) titleActions(c *ui.Context, d *TabDoc, p theme.Palette, shortcut, 
 func (a *App) titleShortcut(c *ui.Context, d *TabDoc, p theme.Palette) {
 	switch d.Kind {
 	case KindMarkdown:
-		if accessoryText(c, p, "Exit Source Code Mode (⌘/)", "Live").Label("Exit Source Code Mode").Clicked() {
+		if accessoryText(c, p, "Exit Source Code Mode ("+ui.ShortcutText(ui.Cmd, ui.KeySlash)+")", "Live").Label("Exit Source Code Mode").Clicked() {
 			d.MDMode = mdLive
 		}
 	case KindWord, KindExcel:
@@ -198,12 +200,16 @@ func (a *App) titleShortcut(c *ui.Context, d *TabDoc, p theme.Palette) {
 		}
 	case KindPDF:
 		page, total := d.pdfPages()
-		if total > 0 && accessoryText(c, p, "Pages", fmt.Sprintf("%d / %d", page, total)).Clicked() {
+		if d.canZoom() && accessoryText(c, p, "Pages", fmt.Sprintf("%d / %d", page, total)).Role(ui.RoleToggleButton).Checked(a.showSidebar && a.outlineOpen).Clicked() {
 			a.togglePages()
 		}
 	case KindImage:
 		if v := d.picture; v != nil && v.src != nil {
-			if accessoryText(c, p, "Toggle actual pixels", fmt.Sprintf("%.0f%%", v.zoom*v.screenScale*100)).Clicked() {
+			label := fitWindow
+			if v.fit {
+				label = actualPixels
+			}
+			if accessoryText(c, p, label, fmt.Sprintf("%.0f%%", v.zoom*v.screenScale*100)).Clicked() {
 				if v.fit {
 					v.zoomKey(ui.Key0)
 				} else {
