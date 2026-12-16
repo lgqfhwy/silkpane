@@ -1,4 +1,4 @@
-"""Find the strongest cuts in Night Shift and audit the window measurements."""
+"""Find the strongest cuts in Daylight and audit the window measurements."""
 
 import csv
 import json

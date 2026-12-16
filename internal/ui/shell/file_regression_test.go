@@ -71,6 +71,7 @@ func TestFileRegressions(t *testing.T) {
 			}
 		}},
 		"pdf/fit-width.pdf": {KindPDF, checkFitWidth},
+		"pdf/top-edge.pdf":  {KindPDF, checkPDFTopEdge},
 		"pdf/two-pages.pdf": {KindPDF, func(t *testing.T, d *TabDoc) {
 			if _, pages := d.pdfPages(); pages != 2 {
 				t.Fatalf("got %d PDF pages, want 2", pages)
@@ -186,6 +187,53 @@ func (tc fileCase) run(t *testing.T, path string) {
 		}
 		t.Run("reopen", func(t *testing.T) { open(t, copyPath) })
 	}
+}
+
+func checkPDFTopEdge(t *testing.T, d *TabDoc) {
+	if _, n := d.pdfPages(); n != 2 {
+		t.Fatalf("got %d pages", n)
+	}
+	a := NewApp()
+	a.OpenPath(d.Path)
+	doc := a.activeDoc()
+	if doc == nil {
+		t.Fatal(a.failure)
+	}
+	defer doc.Close()
+	if doc.PDFNative != nil {
+		return // TestPDFKitWindow checks the native view.
+	}
+	tt := ui.NewTester(a.View, 900, 540)
+	check := func() {
+		t.Helper()
+		tt.Frame()
+		if doc.pageOffsets[0] != 0 || doc.PDFScroll.Y != 0 {
+			t.Fatalf("first page starts at %g, scroll offset %g", doc.pageOffsets[0], doc.PDFScroll.Y)
+		}
+		body, ok := tt.Find("Document area")
+		if !ok {
+			t.Fatal("missing document area")
+		}
+		// The two bands distinguish extra padding from a clipped first row.
+		awaitSidebar(t, tt, func() bool {
+			im := tt.Image()
+			scale := float32(im.Bounds().Dx()) / (body.X + body.W)
+			x, y := int((body.X+body.W/2)*scale), int(body.Y*scale)
+			first := im.RGBAAt(x, y)
+			second := im.RGBAAt(x, y+int(12*float32(doc.PDFZoom)*scale))
+			return first.R > 180 && first.G < 110 && second.B > 75 && second.R < 50
+		})
+	}
+	check()
+	tt.SetSize(721, 540)
+	check()
+	if doc.pageOffsets[1] <= float32(800*doc.PDFZoom) {
+		t.Fatal("lost the gap between pages")
+	}
+	a.navigate(doc, 1)
+	tt.Frame()
+	a.navigate(doc, 0)
+	check()
 }
 
 func checkFitWidth(t *testing.T, d *TabDoc) {

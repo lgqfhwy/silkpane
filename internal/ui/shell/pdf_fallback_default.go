@@ -87,7 +87,7 @@ func (a *App) renderPDFBitmapCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 		// Anchor the top visible point in page coordinates. The vertical gaps
 		// stay constant in screen points when the page scale changes.
 		const gap = 20
-		y := float32(28)
+		var y float32
 		top := doc.PDFScroll.Y
 		for i, old := range doc.pageOffsets {
 			sz := pd.PageSize(i)
