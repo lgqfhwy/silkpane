@@ -33,7 +33,12 @@ func TestMain(m *testing.M) {
 }
 
 func TestPDFKitWindow(t *testing.T) {
-	path, err := filepath.Abs("../../../testdata/pdf/fit-width.pdf")
+	t.Run("fit-width", func(t *testing.T) { testPDFKitWindow(t, "fit-width.pdf", 640, 840) })
+	t.Run("top-edge", func(t *testing.T) { testPDFKitWindow(t, "top-edge.pdf", 612, 800) })
+}
+
+func testPDFKitWindow(t *testing.T, name string, widest, firstHeight float64) {
+	path, err := filepath.Abs("../../../testdata/pdf/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +77,7 @@ func TestPDFKitWindow(t *testing.T) {
 				objc.ID(objc.GetClass("NSRunLoop")).Send(sel("currentRunLoop")).Send(sel("runUntilDate:"), until)
 			}
 			margins := pdfMsgRect(h.view, sel("pageBreakMargins"))
-			if margins.Y != 0 || margins.H != 0 || margins.X+margins.W <= 0 {
+			if margins.X != 0 || margins.Y != 0 || margins.H != 0 || margins.W <= 0 {
 				t.Errorf("page margins %+v", margins)
 			}
 			resize := func(w float64) {
@@ -89,16 +94,28 @@ func TestPDFKitWindow(t *testing.T) {
 				b := pdfMsgRect(clip, pdfSels[sBounds])
 				frame := pdfMsgRect(clip, pdfSels[sFrame])
 				scale := pdfMsgFloat(h.view, pdfSels[sScaleFactor])
-				if frame.H < 709.5 || !d.fitWidth || math.Abs(b.X*scale) > .5 || math.Abs(640*scale-frame.W) > .5 || math.Abs(b.W-640)*scale > .5 {
+				if frame.H < 709.5 || !d.fitWidth || math.Abs(b.X*scale) > .5 || math.Abs(widest*scale-frame.W) > .5 || math.Abs(b.W-widest)*scale > .5 {
 					t.Errorf("width %g, clip %+v, bounds %+v, scale %g", w, frame, b, scale)
 				}
 			}
+			first := d.doc.Send(pdfSels[sPageAtIndex], uintptr(0))
 			for _, style := range []int{1, 0} {
 				scroll.Send(sel("setScrollerStyle:"), style)
 				settle()
 				for _, width := range []float64{1180, 910, 721, 450} {
 					resize(width)
+					// Transform the actual top edge of page 1 into PDFView points.
+					top := objc.Send[pdfPoint](h.view, sel("convertPoint:fromPage:"), pdfPoint{Y: firstHeight}, first).Y
+					if !objc.Send[bool](h.view, pdfSels[sIsFlipped]) {
+						top = pdfMsgRect(h.view, pdfSels[sBounds]).H - top
+					}
+					if math.Abs(top) > .5 {
+						t.Errorf("width %g, first page starts %g points from the top", width, top)
+					}
 				}
+			}
+			if name != "fit-width.pdf" {
+				return
 			}
 			d.scrollTop = 940
 			h.restorePosition()

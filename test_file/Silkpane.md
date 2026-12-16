@@ -1,6 +1,6 @@
-# Night Shift in Silkpane
+# Daylight in Silkpane
 
-**From a mountain lake to the Milky Way** · A field guide to writing, editing and screening a landscape story in a single workspace.
+**From an alpine lake to the Pacific** · A field guide to writing, editing and screening a landscape story in a single workspace.
 
 ![Turquoise water, evergreen slopes and clouds reflected in Moraine Lake](Images/Moraine.jpg)
 
@@ -10,11 +10,11 @@
 
 The first thing I noticed was the little island of trees. Zoom out and it vanishes into the dark shore. Zoom in and the curve of the water leads straight to it. A photograph can carry two stories at once. One reaches a reader across a room. The other rewards the person sitting close enough to pick a trail through the stones.
 
-This issue follows a simple editorial question. **How much of a landscape survives the journey from a photograph to a page, a spreadsheet and a stage?** We start at Moraine Lake, cross to Chile for the change of light and end above a line of telescopes. Two studies of the Colorado River and the Grand Canyon offer a different route through the material. Their locations are part of the captions. The journey is an edit across places and times.
+This issue follows a simple editorial question. **How much of a landscape survives the journey from a photograph to a page, a spreadsheet and a stage?** We start at Moraine Lake, follow a tower across Lake Bled and end on the Pacific coast. Photographs of alpine meadows and the Maldives offer a different route through the material. Their locations are part of the captions. The journey is an edit across places and times.
 
 > Keep one still point in view. When the sky changes, the audience will know where to look.
 >
-> *Night Shift editing brief*
+> *Daylight editing brief*
 
 ### The working folder
 
@@ -23,10 +23,10 @@ Open `test_file` as a folder in Silkpane. The draft in this tab travels with its
 | File | What it holds | A useful first move |
 | :--- | :--- | :--- |
 | Silkpane.md | The field notebook | Jump to the screening room |
-| Night Shift.docx | Illustrated print feature | Select a headline |
+| Daylight.docx | Illustrated print feature | Select a headline |
 | Studio.xlsx | The cut and the measurements | Change a start time |
 | Paper.pdf | A technical study | Fit the widest page |
-| Showcase.pptx | Presenter edition | Play the sunset |
+| Showcase.pptx | Presenter edition | Play the island flight |
 | Data/Explore.py | An analysis in Python | Find strongest_cut |
 | Images | Nine full-size photographs | Compare two horizons |
 | Films | Seven moving landscapes | Pause as the light changes |
@@ -36,7 +36,7 @@ If the folder came from a fresh checkout, use the short setup note in **Credits.
 
 ### Choose a reading path
 
-1. **For a first look**, read the opening photograph and jump to the screening room. Play Sunset. Leave the pointer still for a moment.
+1. **For a first look**, read the opening photograph and jump to the screening room. Play Bled. Leave the pointer still for a moment.
 2. **For an edit**, open the outline, choose *A twenty-four second cut* and keep the workbook nearby. A one-second trim is enough to expose the relationship between the two documents.
 3. **For a close reading**, go to the source commentary. Each excerpt links back to the particular revision used for the measurements.
 4. **For a screening**, start with the slide deck. Move the film discussion before the technical notes if the audience came for the landscapes.
@@ -45,7 +45,7 @@ If the folder came from a fresh checkout, use the short setup note in **Credits.
 
 #### Place
 
-*Moraine Lake, Banff National Park, Alberta, Canada.* A place name grounds the image even for someone who has never seen it. It prevents the next photograph, taken in Chile, from quietly borrowing the wrong geography.
+*Moraine Lake, Banff National Park, Alberta, Canada.* A place name grounds the image even for someone who has never seen it. It prevents the next photograph, taken at Peyto Lake, from quietly borrowing the wrong geography.
 
 ##### Observation
 
@@ -61,155 +61,163 @@ The eye meets a rock ledge before it reaches the water. The reflection in the mi
 
 Our second photograph asks a different question. A long lake fits easily between the margins of a page. Its mountains become small at that scale. At full size the same photograph is a useful map of peaks and saddles. The wide view gives the reader direction before the next close view interrupts it.
 
-![A long sweep of Laguna Miscanti between dark peaks in Chile](Images/Miscanti.jpg)
+![A long sweep of turquoise at Peyto Lake between forested mountains](Images/Peyto.jpg)
 
-*[Panorama of a beautiful habitat in the desert](https://www.eso.org/public/images/z4a5510-editar-cc/) · A. Duro/ESO*
+*[Peyto Lake, August 2009](https://commons.wikimedia.org/wiki/File:Peyto_Lake_Aug_2009.jpg) · Jbindy2*
 
 ### The panoramic page
 
 Keep the picture on its own line in Markdown. A caption below the picture can wrap without pulling the picture into a paragraph. Open the photograph from the reading view and use the arrow keys to step through other images in the same folder. Return to the tab to see what changed in your reading of the caption.
 
-There are **4,000 samples across** the panorama. At a displayed width of 760 points the whole view is only about 197 points high. A cinematic shape can make an excellent pause between two dense paragraphs. The same image placed on a tall cover would leave a great deal of space. We reserve that space for the title and the opening question.
+A panorama rewards a little patience. In a close view a bank of trees becomes a set of separate trunks. At the width of a notebook page the trees become a single shape again. A reader following a sentence about the outline of the lake needs the whole photograph. The sentence about a particular tree might be better saved for the moment when a presenter can magnify the picture.
 
-### Reading the light
+### What belongs in the foreground?
 
-![Pink light on the snow of Licancabur and Jurique under a low cloud ceiling](Images/Volcanoes.jpg)
+![Wildflowers, a tall evergreen and the snow on Mount Rainier from the Skyline Trail](Images/Bloom.jpg)
 
-*[Snowy Licancabur and Jurique](https://www.eso.org/public/images/alma_shiftchange/) · ESO*
+*[Mount Rainier from Skyline Trail wildflowers](https://commons.wikimedia.org/wiki/File:Mount_Rainier_from_Skyline_Trail_wildflowers.jpg) · Lianguanlun*
 
-Find the brightest patch on the two summits, then follow the slope down to the road. A vehicle at the foot of a mountain does more to communicate distance than an adjective in a caption. We keep it when the picture is reduced for print. A crop on the skyline alone would turn a roadside view into an abstract strip of light.
+The brightest patch of snow competes with a tall tree. Cover the lower part of the picture with a sheet of paper and try to locate the camera. Take the paper away. The flowers give the observer a patch of ground to stand on.
 
-- **Foreground**
-  - Retain the dark ground that supports the road.
-  - Check the lower edge at the final display size.
-- **Middle distance**
-  - Keep both lit summits together.
-  - Let the vehicle remain small enough to reward a second look.
-- **Sky**
-  - Preserve the shelf of cloud above the peaks.
-  - Leave space for the change to moving cloud in the next sequence.
+A technical description might begin with the size of the file. An editor begins with a choice about the first noun. Write *snow* and the reader looks up. Write *flowers* and the reader starts at the bottom of the picture. The order matters because the distance between them supplies the story.
 
 ### A portable image reference
 
 ```markdown
-![Snow in the evening light](Images/Volcanoes.jpg)
+![Mount Rainier from the Skyline Trail](Images/Bloom.jpg)
 ```
 
-The path begins at this document. A copy of the entire folder can move to a laptop without rewriting it. A copy of the Markdown file alone loses that relationship. For the presenter who receives a single file, the slides carry their own pictures. This distinction matters more on the day of a screening than at the desk where all the originals are available.
+The reference is short enough to copy by hand. It also survives a move between machines when the notebook and its two media folders stay together. Use the original capitalization even on a computer that accepts either spelling. The next computer may distinguish them.
 
-## 3. The screening room
+### The shape of a spring
 
-### Sunset above a sea of cloud
+![The blue center and orange perimeter of Grand Prismatic Spring from above](Images/Prism.jpg)
 
-![A red sunset over cloud seen from Paranal](Films/Sunset.mp4)
+*[Aerial view of Grand Prismatic](https://commons.wikimedia.org/wiki/File:Aerial_view_of_Grand_Prismatic_%2823428929375%29.jpg) · NPS / Jim Peaco*
 
-*[Sunset at Paranal Observatory](https://www.eso.org/public/videos/pao-sunsetclouds/) · ESO/B. Tafreshi*
-
-The brightest color in the sequence lasts only a few seconds. Play once without touching the controls. Play again and watch the lower left corner. The dark diagonal gives the moving cloud a fixed edge. A static camera can make the wind visible.
-
-For a large preview, open `Films/Sunset.mp4` from the sidebar. Press **Space** to pause or resume. Double-click the picture or press **F** to enter full screen. **Esc** brings back the window. In a separate video tab the left and right arrow keys move by five seconds. A switch to another tab pauses playback.
-
-### La Silla from afternoon to night
-
-![Sunlight passes a tower as the sky changes over La Silla](Films/Cloudscape.mp4)
-
-*[Time-lapse of unique cloudscape over La Silla](https://www.eso.org/public/videos/uhd_cm_lasilla_01/) · ESO/C.Malin*
-
-The tower gives this time-lapse a scale. Its vertical edge stays sharp as the clouds stretch and dissolve. Pause before the bright patch clears the building. Compare the upper left with the open sky on the right. Motion across that boundary makes the passage of time easier to follow than a row of timestamps.
-
-Use the longer film for a demonstration of seeking. Move to roughly the middle of the timeline. Pause before switching to the print feature. Start again from the same point and notice how different the place feels after reading a paragraph about the wind.
-
-### A river without a horizon
-
-![Warm rock colors and blue sky reflected on the Colorado River](Films/Colorado.mp4)
-
-*[River Detail: Colorful Reflections](https://www.nps.gov/media/video/view.htm?id=E914CCBB-155D-451F-67145502215368AD) · NPS Video:Blum, Well, and Wang*
-
-At first the frame contains very little that could be named. The water moves, two colors separate, and the dark strips briefly become a wall. The picture works as a transition because the subject has to be discovered. Place it beside Moraine Lake and compare the smooth and broken reflections.
-
-### A longer look at the North Rim
-
-![Sun, shadow and cloud crossing the Grand Canyon in a series of time lapses](Films/NorthRim.mp4)
-
-*[North Rim Summer Timelapse - B-roll Video](https://www.nps.gov/media/video/view.htm?id=A0B31272-155D-451F-6789248D8761783B) · NPS Video: Blum, Wells, and Wang*
-
-This reel joins several views of the Grand Canyon. Seek to about 45 seconds to find the walls divided into bright and shaded planes. A second jump to the last quarter shows how much the apparent shape of the terrain depends on the hour. Keep an eye on the cuts between camera positions. They are part of the source.
-
-The river and canyon scenes come from the US National Park Service. If you move them into the main Chilean sequence, add a location line at the cut. An audience will readily interpret two adjacent shots as the view from one place.
+The vertical photograph changes the pace of the page. On a laptop the reader may encounter the top of the spring long before reaching its lower edge. A caption that only makes sense with the entire picture in sight can leave that reader stranded. Name the feature in the heading and keep the credit directly under the picture.
 
 ---
 
-## 4. After dark at Paranal
+## 3. The screening room
 
-![A luminous diagonal of stars over the observatory at Paranal](Images/Paranal.jpg)
+The seven films in this guide are silent daylight excerpts. Begin with a lake, then compare two views of a coast. A third route follows the shadows of clouds over rock. Start each film in its own tab and let the controls settle before recording. Listen to the narration separately once with the screen turned away. Each place should be identifiable from the words alone.
 
-*[The VLT and the radiant Milky Way](https://www.eso.org/public/images/D5C1091-CC/) · G. Hüdepohl (atacamaphoto.com)/ESO*
+### A tower on Lake Bled
 
-The Milky Way crosses the frame at a steeper angle than the ridge. That difference supplies a direction for the eye. Place the photograph in a narrow column and the ridge becomes a line. Open the image in its own tab and the buildings resolve one by one. The word *observatory* can wait until the second sentence.
+![An aerial approach to the island and church on Lake Bled in Slovenia](Films/Bled.mp4)
 
-### Three versions of the opening
+*[Slovenia – Lake Bled. Drone footage](https://commons.wikimedia.org/wiki/File:Slovenia-_Lake_Bled._Drone_footage.webm) · Depp*
 
-**Early draft.** The sky above the observatory is beautiful at night. The sentence is true to the writer's impression and still leaves the reader with very little to see.
+Look for the tower first. It stays recognizable as the camera moves around the island. Water makes a wide, relatively quiet border. The roof and the trees carry fine detail that survives a change in scale. Pause after a few seconds, return to the feature and find the same building in the print edition.
 
-**Picture-led draft.** A white band crosses the mountain. The line is brief enough for a slide. It gives no clue about what is happening at the bottom of the frame.
+The projection copy begins at the same point and runs for 10.64 seconds. The local film runs for 18.44 seconds. Use the shorter one in a talk where the next point depends on a quick return to the slide. Open the longer one to give an audience time to explore the mountains beyond the lake.
 
-**Print draft.** At the foot of the Milky Way, a row of telescopes looks small enough to lift with one hand. Enlarge the image and the strip of light along the ridge separates into buildings. The longer version depends on the reader being able to look twice.
+### White water
 
-### A second view of the ridge
+![An overhead view of waves breaking on pale sand](Films/Surf.mp4)
 
-![The silhouette of Paranal under a dense band of stars](Images/Ridge.jpg)
+*[Aerial view of sand beach. Top view sea waves. Drone footage](https://commons.wikimedia.org/wiki/File:Aerial_view_of_sand_beach._Top_view_sea_waves._Drone_footage.webm) · Nature video, HD - 4K*
 
-*[Paranal beneath the Milky Way](https://www.eso.org/public/images/colosimo-130704-004/) · John Colosimo (colosimophotography.com)/ESO*
+Here the camera looks down. The boundary between white water and clear water shifts rapidly. The line where wet sand becomes dry sand moves much more slowly. Try a cut on the leading edge of a wave, then try it on the retreat. The first cut pushes the eye forward. The second leaves more time to find the next image.
 
-A second photograph of the same subject can earn a page by answering a question the first one leaves open. Where does the built world end? How much sky can a photograph hold before the ground stops mattering? Try reading just the two image descriptions. If the descriptions feel interchangeable, name one visible difference in each.
+![The edge of the ocean in daylight](Images/Wave.jpg)
 
-### The close and the distant
+*[Ocean Waves](https://commons.wikimedia.org/wiki/File:Ocean_Waves.jpg) · 4clovelly*
 
-![A telescope against a bright star field in a nearly square composition](Images/Observatory.jpg)
+Compare one breaking wave in the photograph with the moving foam in the clip. A single photograph allows every crest to hold its shape for as long as we like. A moving picture spends that shape almost immediately. Use a still when the sentence is about a particular curve and the movie when it is about the change.
 
-*[A Dark Sky Full of Light](https://www.eso.org/public/images/horalek-vst-milky-way/) · P. Horálek/ESO*
+### The coastline from above
 
-The near-square picture reverses the proportions of the lagoon. A square can carry an object with considerable weight at the bottom. It needs a larger vertical allowance on a page. The Word feature uses a smaller reproduction when an image and its full credit must stay together.
+![The coastline of Laguna Beach, California, viewed from an aircraft](Films/Laguna.mp4)
 
-The other plates in the image folder extend this comparison. **Horizon** offers another landscape. **Lagoon** and **Carina** are infrared views of astronomical objects. The Lagoon Nebula and Laguna Miscanti share a word in translation. One is a nebula and the other a lake. Keep the two captions distinct.
+*[40 seconds over Laguna Beach California by Don Ramey Logan alt 1](https://commons.wikimedia.org/wiki/File:40_seconds_over_Laguna_Beach_California_by_Don_Ramey_Logan_alt_1.webm) · Video by Don Ramey Logan*
+
+The wing at the edge of the picture is a useful clue. It gives the audience a sense of height and makes the movement of the coast legible. Leave enough room for it when changing the size of the window. The film credit belongs with the excerpt and the link to the full flight belongs in the description.
+
+### A shadow crosses the canyon
+
+![Daytime cloud shadows at Yaki Point on the South Rim of the Grand Canyon](Films/Canyon.mp4)
+
+*[Time-lapse Video from Yaki Point on the South Rim](https://www.nps.gov/media/video/view.htm?id=86B0B928-155D-451F-6702D6AE1A150C99) · NPS Video: M. Quinn*
+
+Choose a fixed point of rock. As the light passes over it, the same slope becomes easy to find and then almost vanishes. The film compresses the waiting time. Follow one edge for the whole shot before trying to take in the larger movement.
+
+![Summer showers over the canyon from South Rim Village](Images/Rain.jpg)
+
+*[Grand Canyon National Park Summer Showers, South Rim Village](https://commons.wikimedia.org/wiki/File:Grand_Canyon_National_Park_Summer_Showers_-_South_Rim_Village._%2851333900549%29.jpg) · Grand Canyon National Park*
+
+This photograph comes from another viewpoint. Keep the two place names in the captions. A smooth transition between pictures should still tell the truth about the distance the editor has traveled.
+
+### Looking up at La Silla
+
+![Bright clouds move over the observatory at La Silla in Chile](Films/Summit.mp4)
+
+*[Time-lapse of unique cloudscape over La Silla](https://www.eso.org/public/videos/uhd_cm_lasilla_01/) · ESO/C.Malin*
+
+A building gives us a vertical line after a long sequence of horizontal ones. Put the observatory beside the tower on Lake Bled. The two structures play a similar role in the edit even though one sits above a high dry landscape and the other rises from a small green island.
+
+---
+
+## 4. Three ways to describe blue
+
+### A strip of white
+
+![Pale sand and a bright band of turquoise in the Maldives](Images/Atoll.jpg)
+
+*[Maldives, your perfect holiday destination](https://commons.wikimedia.org/wiki/File:Maldives%2C_your_perfect_holiday_destination_-_Flickr_-_nattu.jpg) · Nattu*
+
+Begin with a line of sand at the bottom of the photograph. Follow the water away from the shore until it meets a much deeper blue. A sentence about the order of the colors is more useful here than a list of adjectives. It gives the viewer a path through the picture.
+
+> The first line names the beach.
+>
+> The next line follows the water.
+>
+> Leave the last line for the person who made the photograph.
+
+### A distant wall
+
+![Oeschinensee and the steep rock above the water in Switzerland](Images/Oeschinensee.jpg)
+
+*[Oeschinensee lake](https://commons.wikimedia.org/wiki/File:Oeschinensee_lake.jpg) · Paolo Sgarbanti*
+
+A mountain edge puts an end to the eye’s travel. In the previous picture there was space to imagine a long journey across the water. Here a wall of stone occupies the distance. The contrast can carry a transition without a spoken explanation.
+
+### A place to stand
+
+![Sunlit palm trees and blue water on a beach in the Maldives](Images/Island.jpg)
+
+*[Maldives Islands](https://commons.wikimedia.org/wiki/File:Maldives_Islands_-_Flickr_-_nattu.jpg) · Nattu*
+
+Use a familiar object to restore a human measure. A palm tree tells us how close we might stand to the water. The large mountain picture had almost no such measure. This is a good place to let the audience rest before moving to the workbook.
 
 ## 5. A twenty-four second cut
 
-A timeline is easier to discuss when it has a unit. In the following edit, a time means seconds from the beginning of a source clip. Each in point is included and each out point is excluded. The three selected films run at 25 frames per second. The longer location studies above stay available as alternate scenes.
+Three of the seven clips have frame measurements in the companion workbook. The numbers describe the local files. Each start is measured from the first frame of the local excerpt. The source offsets in Media.json take us back to the longer recordings.
 
-| Clip | In | Out | Duration | End |
-| :--- | ---: | ---: | ---: | ---: |
-| Twilight | 0.40 | 6.40 | 6.00 | 6.00 |
-| Nightfall | 4.00 | 14.00 | 10.00 | 16.00 |
-| LaSilla | 6.00 | 14.00 | 8.00 | 24.00 |
+### Clouds
 
-### Twilight
+![White clouds in a blue daytime sky](Films/Clouds.mp4)
 
-![Paranal changes from a distant daytime silhouette to a night view](Films/Twilight.mp4)
+*[Cloud timelapse](https://commons.wikimedia.org/wiki/File:Cloud_timelapse.webm) · John Fowler (away)*
 
-*[Distant time-lapse of Paranal](https://www.eso.org/public/videos/uhd_bt_paranal_01/) · ESO/B. Tafreshi*
+Open at 0.40 seconds and stop before 6.40. Six seconds give the audience a chance to pick out the direction of movement. The first ten frames stay outside the cut. At twenty-five frames per second, we use 150 frames from this study.
 
-A fall in mean gray level gives this shot its direction. The very last coded frame is black. A player following the container edit list can omit it. The working cut ends early, so a difference between playback systems at the tail has no effect on the chosen transition.
+### Bled
 
-### Nightfall
+Return to the island flight in the screening room. Use the interval from 4.00 to 14.00 seconds. These 250 frames give the tower time to separate from its surroundings. The ten seconds are the center of the sequence. They are also the most expensive place to add another second when the running time is fixed.
 
-![A wide view of the night sky over Paranal](Films/Nightfall.mp4)
+### Pacific
 
-*[Night sky revealed over Paranal](https://www.eso.org/public/videos/uhd_bt_paranal_03/) · ESO/B.Tafreshi*
+![A flight along the Pacific coast of Washington in full daylight](Films/Pacific.mp4)
 
-The average remains remarkably close to the same value as the picture changes. Watch the stars near a corner. The motion is apparent there even when a whole-frame statistic barely moves. Keeping ten seconds of this clip gives the eye time to discover the movement.
+*[Cinematic FPV Flight on Washington Coast – 4K](https://commons.wikimedia.org/wiki/File:Cinematic_FPV_Flight_on_Washington_Coast_-_4K.webm) · Holler FPV*
 
-### La Silla
-
-![The Milky Way passes above the New Technology Telescope](Films/LaSilla.mp4)
-
-*[Milky Way moves over the NTT](https://www.eso.org/public/videos/bt_lasilla2_ntt/) · ESO/B. Tafreshi (twanight.org)*
-
-Eight seconds leave room for the final shot to settle. A fade into a credit screen would change the running time if the cards were added after the cut. The workbook accounts for picture time. Reserve separate time for all of the acknowledgments.
+Start at 6.00 seconds. Stop just before 14.00. The last 200 frames take the eye away from the quiet water of an inland lake and out along the open coast. The three shots now occupy 600 frames. Credits and narration can have their own running times.
 
 ### The one-second experiment
 
-Open **Studio.xlsx** and find the blue cell **E5** on *Cut*. Move the start of Nightfall from 4 to 3. The duration in G5 becomes eleven seconds and the final end point moves from 24 to 25. Undo the change before saving the reference edition.
+Open **Studio.xlsx** and find the blue cell **E5** on *Cut*. Move the start of Bled from 4 to 3. The duration in G5 becomes eleven seconds and the final end point moves from 24 to 25. Undo the change before saving the reference edition.
 
 ```text
 G5 = F5 - E5
@@ -221,7 +229,7 @@ The editor has asked for a longer look at the middle shot. The producer can now 
 
 ## 6. Reading the numbers
 
-What can a spreadsheet tell us about a moving sky? The first useful answer is a time. Search for the largest absolute change in average gray level, open the corresponding scene and look at the neighboring frames. If the result is a black tail frame, the sheet has just found a boundary in the recording. A viewer might never see that frame.
+What can a spreadsheet tell us about a moving sky? The first useful answer is a time. Search for the largest absolute change in average gray level, open the corresponding scene and look at the neighboring frames. At the coast, the largest step falls inside the selected interval. A viewer can check the exact moment by matching the frame number to the clock.
 
 ### From sample to scene
 
@@ -234,7 +242,7 @@ A second pass divides the grid into 24 rectangles. The columns run from A throug
 The Python file next to the measurements reads the two tables without installing packages. Select a name in the code editor, find the other uses and compare the key in the manifest with the heading in the CSV. The script prints the strongest change in each study film and the share of sampled windows that show their shortcut directly.
 
 ```python
-"""Find the strongest cuts in Night Shift and audit the window measurements."""
+"""Find the strongest cuts in Daylight and audit the window measurements."""
 
 import csv
 import json
@@ -286,74 +294,74 @@ if __name__ == "__main__":
 
 Each row below covers a second of source time, including a partial second at the end where needed. **Start** is the first coded frame of the interval. **Min** and **Max** are extrema of the frame means, a different quantity from the darkest or lightest individual sample in the CSV. The last column reports the frame with the largest absolute change in that interval. A large change at the start of a second can reflect the preceding second's final frame.
 
-#### Distant time-lapse of Paranal
+#### Cloud timelapse
 
-Read the early rows from left to right. The light drops quickly and the next second begins at a lower level. The last interval has only two coded frames. Its average is a poor description of what most players show at the end of the shot.
-
-| Second | Start | Count | Min | Mean | Max | Change at |
-| --- | --- | --- | --- | --- | --- | --- |
-| 0 | 0 | 25 | 48.56 | 64.53 | 93.04 | 1 |
-| 1 | 25 | 25 | 41.85 | 43.50 | 47.87 | 31 |
-| 2 | 50 | 25 | 40.90 | 41.62 | 42.52 | 53 |
-| 3 | 75 | 25 | 40.20 | 40.81 | 41.27 | 79 |
-| 4 | 100 | 25 | 39.65 | 40.18 | 40.57 | 101 |
-| 5 | 125 | 25 | 39.27 | 39.70 | 40.11 | 137 |
-| 6 | 150 | 25 | 39.00 | 39.39 | 39.60 | 154 |
-| 7 | 175 | 25 | 38.88 | 39.20 | 39.51 | 185 |
-| 8 | 200 | 2 | 0.00 | 18.93 | 37.86 | 201 |
-
-#### Night sky revealed over Paranal
-
-The interval means stay in a narrow band. Compare this with the apparent movement across the sky. A pair of frames with the same average can move the entire distribution of bright points to new positions.
+The final row has only two frames. The largest step occurs at 7.64 seconds and is less than a single gray level. Look for motion across the picture even where adjacent averages barely move.
 
 | Second | Start | Count | Min | Mean | Max | Change at |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0 | 0 | 25 | 51.77 | 52.28 | 53.24 | 7 |
-| 1 | 25 | 25 | 51.53 | 51.96 | 52.34 | 37 |
-| 2 | 50 | 25 | 51.47 | 52.06 | 52.44 | 72 |
-| 3 | 75 | 25 | 51.40 | 51.84 | 52.56 | 78 |
-| 4 | 100 | 25 | 51.21 | 51.70 | 52.13 | 111 |
-| 5 | 125 | 25 | 50.98 | 51.37 | 51.68 | 126 |
-| 6 | 150 | 25 | 50.57 | 50.96 | 51.23 | 165 |
-| 7 | 175 | 25 | 50.30 | 50.68 | 50.96 | 182 |
-| 8 | 200 | 25 | 50.45 | 50.76 | 50.94 | 204 |
-| 9 | 225 | 25 | 50.24 | 50.86 | 51.30 | 226 |
-| 10 | 250 | 25 | 50.93 | 51.32 | 51.56 | 251 |
-| 11 | 275 | 25 | 51.09 | 51.50 | 51.89 | 276 |
-| 12 | 300 | 25 | 51.33 | 51.72 | 51.91 | 304 |
-| 13 | 325 | 25 | 51.18 | 51.50 | 51.80 | 331 |
-| 14 | 350 | 25 | 51.20 | 51.55 | 51.78 | 372 |
-| 15 | 375 | 25 | 51.48 | 51.78 | 52.01 | 379 |
-| 16 | 400 | 25 | 51.48 | 52.07 | 52.41 | 401 |
-| 17 | 425 | 25 | 51.85 | 52.24 | 52.49 | 426 |
-| 18 | 450 | 11 | 51.62 | 52.08 | 52.31 | 454 |
+| 0 | 0 | 25 | 136.28 | 136.49 | 136.69 | 1 |
+| 1 | 25 | 25 | 136.44 | 136.70 | 137.00 | 26 |
+| 2 | 50 | 25 | 136.98 | 137.80 | 138.71 | 58 |
+| 3 | 75 | 25 | 138.56 | 139.34 | 140.16 | 99 |
+| 4 | 100 | 25 | 140.02 | 140.36 | 140.53 | 101 |
+| 5 | 125 | 25 | 140.31 | 140.91 | 141.83 | 141 |
+| 6 | 150 | 25 | 141.80 | 142.22 | 142.43 | 153 |
+| 7 | 175 | 25 | 142.39 | 143.31 | 144.95 | 191 |
+| 8 | 200 | 2 | 145.00 | 145.13 | 145.26 | 201 |
 
-#### Milky Way moves over the NTT
+#### Slovenia – Lake Bled. Drone footage
 
-Find the interval containing the brightest frame, then compare the numbers near the end. A fixed structure can anchor the composition through a slow change that would be difficult to describe from either endpoint alone.
+At 12.16 seconds the frame mean rises by 12.823. Locate frame 304 and its predecessor. Use the region grid in the workbook to find which parts of the image contribute most to the change.
 
 | Second | Start | Count | Min | Mean | Max | Change at |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0 | 0 | 25 | 57.44 | 57.88 | 58.38 | 16 |
-| 1 | 25 | 25 | 58.01 | 58.68 | 59.20 | 31 |
-| 2 | 50 | 25 | 58.69 | 59.10 | 59.47 | 62 |
-| 3 | 75 | 25 | 58.30 | 58.93 | 59.28 | 89 |
-| 4 | 100 | 25 | 58.07 | 58.46 | 58.89 | 115 |
-| 5 | 125 | 25 | 57.93 | 58.36 | 58.74 | 143 |
-| 6 | 150 | 25 | 57.30 | 57.77 | 58.11 | 159 |
-| 7 | 175 | 25 | 56.77 | 57.37 | 57.67 | 186 |
-| 8 | 200 | 25 | 56.28 | 56.70 | 57.00 | 201 |
-| 9 | 225 | 25 | 55.80 | 56.20 | 56.60 | 239 |
-| 10 | 250 | 25 | 55.35 | 55.69 | 55.89 | 254 |
-| 11 | 275 | 25 | 54.75 | 55.20 | 55.58 | 290 |
-| 12 | 300 | 25 | 54.32 | 54.77 | 55.14 | 318 |
-| 13 | 325 | 25 | 54.13 | 54.53 | 54.80 | 330 |
-| 14 | 350 | 25 | 54.02 | 54.35 | 54.54 | 374 |
-| 15 | 375 | 25 | 53.73 | 54.12 | 54.37 | 384 |
-| 16 | 400 | 25 | 53.27 | 53.64 | 53.90 | 416 |
-| 17 | 425 | 25 | 53.06 | 53.36 | 53.62 | 430 |
-| 18 | 450 | 25 | 51.42 | 52.46 | 53.29 | 462 |
-| 19 | 475 | 25 | 52.46 | 52.84 | 53.13 | 475 |
+| 0 | 0 | 25 | 133.41 | 134.26 | 134.75 | 16 |
+| 1 | 25 | 25 | 132.86 | 133.44 | 133.74 | 36 |
+| 2 | 50 | 25 | 132.50 | 133.07 | 133.52 | 69 |
+| 3 | 75 | 25 | 133.07 | 135.13 | 137.82 | 93 |
+| 4 | 100 | 25 | 137.73 | 140.04 | 141.88 | 105 |
+| 5 | 125 | 25 | 141.34 | 141.86 | 142.23 | 125 |
+| 6 | 150 | 25 | 141.26 | 141.71 | 142.01 | 164 |
+| 7 | 175 | 25 | 138.21 | 139.91 | 141.42 | 188 |
+| 8 | 200 | 25 | 130.87 | 134.50 | 138.30 | 210 |
+| 9 | 225 | 25 | 121.65 | 126.48 | 130.75 | 246 |
+| 10 | 250 | 25 | 113.88 | 116.83 | 121.06 | 254 |
+| 11 | 275 | 25 | 111.95 | 122.74 | 134.21 | 288 |
+| 12 | 300 | 25 | 118.33 | 136.40 | 140.82 | 304 |
+| 13 | 325 | 25 | 137.66 | 139.08 | 139.73 | 327 |
+| 14 | 350 | 25 | 139.28 | 139.62 | 139.96 | 358 |
+| 15 | 375 | 25 | 137.12 | 138.39 | 139.71 | 392 |
+| 16 | 400 | 25 | 135.41 | 136.19 | 137.05 | 417 |
+| 17 | 425 | 25 | 133.86 | 135.12 | 136.17 | 432 |
+| 18 | 450 | 11 | 133.63 | 134.15 | 134.44 | 453 |
+
+#### Cinematic FPV Flight on Washington Coast – 4K
+
+Follow the flight through second twelve. Frame 310 marks a rise of 12.924 gray levels. Compare the range of the entire shot with the much narrower range in the cloud study.
+
+| Second | Start | Count | Min | Mean | Max | Change at |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | 0 | 25 | 113.53 | 114.94 | 117.06 | 24 |
+| 1 | 25 | 25 | 114.51 | 117.37 | 118.93 | 39 |
+| 2 | 50 | 25 | 108.45 | 112.20 | 114.31 | 71 |
+| 3 | 75 | 25 | 109.40 | 118.48 | 123.40 | 79 |
+| 4 | 100 | 25 | 116.06 | 116.80 | 117.50 | 111 |
+| 5 | 125 | 25 | 117.22 | 122.12 | 128.51 | 146 |
+| 6 | 150 | 25 | 129.22 | 134.53 | 141.77 | 167 |
+| 7 | 175 | 25 | 142.62 | 149.37 | 153.54 | 188 |
+| 8 | 200 | 25 | 153.24 | 153.98 | 154.89 | 213 |
+| 9 | 225 | 25 | 147.98 | 150.75 | 153.53 | 244 |
+| 10 | 250 | 25 | 143.43 | 145.29 | 147.56 | 274 |
+| 11 | 275 | 25 | 148.95 | 157.02 | 159.77 | 276 |
+| 12 | 300 | 25 | 150.30 | 157.08 | 164.38 | 310 |
+| 13 | 325 | 25 | 141.73 | 149.74 | 156.54 | 346 |
+| 14 | 350 | 25 | 124.32 | 134.12 | 140.47 | 371 |
+| 15 | 375 | 25 | 123.17 | 135.19 | 148.84 | 391 |
+| 16 | 400 | 25 | 141.56 | 145.34 | 148.58 | 409 |
+| 17 | 425 | 25 | 142.60 | 144.39 | 148.32 | 435 |
+| 18 | 450 | 25 | 125.84 | 138.41 | 143.93 | 473 |
+| 19 | 475 | 25 | 105.45 | 114.23 | 129.46 | 494 |
 
 ## 7. The writing desk
 
@@ -372,20 +380,20 @@ In live editing, enter a line of code. The fence becomes available for editing w
 
 ### An editor's margin
 
-> The first draft called this a film of a single night.
+> The first draft called this a film of a single lake.
 >
-> > The sequence moves between observatories, several cameras and two countries in the alternate reel. Keep the location with each change of view.
+> > The sequence moves between lakes, mountain ranges and coastlines. Keep the location with each change of view.
 >
 > The new title leaves room for that movement.
 
-A title can say ~~One Night at Paranal~~ **Night Shift**. A subhead can carry *a field guide for landscape editors*. A file reference like `Films/Cloudscape.mp4` stays distinct from its display title. In a literal example, write \*stars\* with the punctuation visible. A table cell can hold a compact interval like `[4, 14)`.
+A title can say ~~A Single Lake~~ **Daylight**. A subhead can carry *a field guide for landscape editors*. A file reference like `Films/Summit.mp4` stays distinct from its display title. In a literal example, write \*stars\* with the punctuation visible. A table cell can hold a compact interval like `[4, 14)`.
 
 ### Three levels of detail
 
-1. The **story** is the movement from water to sky.
-   1. The lake establishes a surface.
-   2. The sunset puts that surface in motion.
-   3. A distant observatory holds the final frame in place.
+1. The **story** is the movement from sky to sea.
+   1. The clouds establish a direction.
+   2. The island gives the eye a place to rest.
+   3. The coast opens the view to the sea.
 2. The **evidence** is the collection of photographs, source clips and measurements.
    - The catalog carries attribution and file identity.
    - The frame ledger describes the sampled pictures.
@@ -401,33 +409,42 @@ A catalog entry retains the source even when the local filename is short.
 
 ```json
 {
-  "file": "Films/Sunset.mp4",
-  "name": "Sunset",
-  "title": "Sunset at Paranal Observatory",
-  "credit": "ESO/B. Tafreshi",
-  "source": "https://www.eso.org/public/videos/pao-sunsetclouds/",
-  "download": "https://cdn.eso.org/videos/ultra_hd/pao-sunsetclouds.mp4",
+  "name": "Bled",
+  "title": "Slovenia – Lake Bled. Drone footage",
+  "credit": "Depp",
+  "source": "https://commons.wikimedia.org/wiki/File:Slovenia-_Lake_Bled._Drone_footage.webm",
+  "download": "https://upload.wikimedia.org/wikipedia/commons/a/a5/Slovenia-_Lake_Bled._Drone_footage.webm",
   "license": "https://creativecommons.org/licenses/by/4.0/",
-  "bytes": 42214072,
-  "sha256": "cda37fe3dd43b813b9b55be4c1d628241f83f6f7334faeb69e8a4f9570ab50c7",
+  "file": "Films/Bled.mp4",
   "width": 3840,
   "height": 2160,
-  "fps": 25.0,
-  "frames": 266,
-  "seconds": 10.64
+  "fps": 25,
+  "frames": 461,
+  "seconds": 18.44,
+  "source_bytes": 170342973,
+  "source_sha256": "0684c037267b81a8bd94f728369c2d51bf74dcc5565f4572cba8d214381ebd9f",
+  "start": 15,
+  "gamma": 1.15,
+  "gray": 134.695,
+  "darkest": 281,
+  "brightest": 143,
+  "low": 111.953,
+  "high": 142.23,
+  "bytes": 94847026,
+  "sha256": "05ad2d79910abdacca2303bfdec61b2a29cd383002d30e78a19245aab3fb30dd"
 }
 ```
 
 An editor can pass the three cut decisions to another person as a small list.
 
 ```yaml
-project: Night Shift
+project: Daylight
 units: seconds
 fps: 25
 cuts:
-  - {file: Twilight.mp4, in: 0.4, out: 6.4}
-  - {file: Nightfall.mp4, in: 4, out: 14}
-  - {file: LaSilla.mp4, in: 6, out: 14}
+  - {file: Clouds.mp4, in: 0.4, out: 6.4}
+  - {file: Bled.mp4, in: 4, out: 14}
+  - {file: Pacific.mp4, in: 6, out: 14}
 ```
 
 With Frames.csv imported into a table named frames, this query computes one range per clip.
@@ -441,7 +458,7 @@ GROUP BY Clip
 ORDER BY high - low DESC;
 ```
 
-The end point is the sum of the intervals. The first interval begins ten frames after the start of Twilight.
+The end point is the sum of the intervals. The first interval begins ten frames after the start of Clouds.
 
 ```javascript
 const cuts = [[10, 160], [100, 350], [150, 350]]
@@ -453,8 +470,8 @@ A web edition can keep the film and its credit together in one figure.
 
 ```html
 <figure>
-  <video controls preload="metadata" src="Films/Sunset.mp4"></video>
-  <figcaption>Sunset at Paranal Observatory · ESO/B. Tafreshi</figcaption>
+  <video controls preload="metadata" src="Films/Bled.mp4"></video>
+  <figcaption>Lake Bled · Depp · CC BY 4.0</figcaption>
 </figure>
 ```
 
@@ -498,7 +515,7 @@ The Word edition uses the same materials with a different rhythm. A printed phot
 
 ### Where a paragraph should end
 
-Write one paragraph that brings the eye down to the road, another that takes it up to the cloud. Put a short sentence between them. In a live edit, select just that sentence and change its emphasis. Double-check the selection before formatting. A change to a whole paragraph can be difficult to notice until the text wraps at a different width.
+Write one paragraph that brings the eye down to the shore, another that takes it up to the cloud. Put a short sentence between them. In a live edit, select just that sentence and change its emphasis. Double-check the selection before formatting. A change to a whole paragraph can be difficult to notice until the text wraps at a different width.
 
 ### The tiny title bar
 
@@ -600,13 +617,13 @@ Apple's Intel target comes closest to the ceiling in this build. A reader intere
 
 **Change of light.** Switch to the workbook. Move a single boundary, read the new running time and undo the edit. The audience has watched one decision travel through a formula. The numbers should disappear before the speaker starts explaining the sky.
 
-**Last light.** Start the sunset from the presentation. The play button opens the embedded copy in a video tab. Choose Back or press Esc to return. The original 4K scene can be opened on its own for a full-size screening. End on the credit screen with enough time for the complete lines to be read.
+**The island.** Start the island flight from the presentation. The play button opens the embedded copy in a video tab. Choose Back or press Esc to return. The original 4K scene can be opened on its own for a full-size screening. End on the credit screen with enough time for the complete lines to be read.
 
 ### Notes from the projection desk
 
 - Put the presentation on the machine that will run it before the event.
 - Open the embedded movie at least once with the network disconnected.
-- Look at the darkest ridge from the back of the room.
+- Look at the island tower from the back of the room.
 - Keep the sound off for these silent landscape studies. Record narration separately if needed.
 - Leave the cursor outside the credit line and let the final frame hold.
 
@@ -2166,140 +2183,104 @@ func (d *TabDoc) updateWordCount() {
 
 ## 12. Location index and permissions
 
-The screen credits live with the project so a change of machine will keep the spelling, punctuation and original links. Each name below matches a file stem in the image or film folder. The comparisons refer to the supplied copies. Keep a record of changes whenever you edit them.
-
-### Paranal
-
-[The VLT and the radiant Milky Way](https://www.eso.org/public/images/D5C1091-CC/) · G. Hüdepohl (atacamaphoto.com)/ESO · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-Use this diagonal skyline to compare a full photograph with the smaller picture in the text.
-
-`Images/Paranal.jpg` · 4,000 × 2,670 · 2.84 MB
-
-### Ridge
-
-[Paranal beneath the Milky Way](https://www.eso.org/public/images/colosimo-130704-004/) · John Colosimo (colosimophotography.com)/ESO · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-Compare the dark ground with the more distant view in Paranal. Look for the first visible point of light on the ridge.
-
-`Images/Ridge.jpg` · 4,000 × 2,667 · 7.79 MB
-
-### Horizon
-
-[The Milky Way Shines on Paranal](https://www.eso.org/public/images/epod-cc-rf18284/) · B. Fugate (FASORtronics)/ESO · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-Keep this alternate horizon available when the foreground in the opening picture feels too prominent.
-
-`Images/Horizon.jpg` · 4,000 × 2,662 · 2.37 MB
-
-### Observatory
-
-[A Dark Sky Full of Light](https://www.eso.org/public/images/horalek-vst-milky-way/) · P. Horálek/ESO · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-The almost square frame is a useful test of the change from a full-width preview to a portrait page.
-
-`Images/Observatory.jpg` · 4,000 × 3,966 · 5.96 MB
-
-### Lagoon
-
-[VISTA’s infrared view of the Lagoon Nebula (Messier 8)](https://www.eso.org/public/images/eso1101d/) · ESO/VVV. Acknowledgment: Cambridge Astronomical Survey Unit · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-Follow the line of dark dust across the field. Do not confuse the astronomical subject with the lake in the opening chapter.
-
-`Images/Lagoon.jpg` · 4,000 × 2,202 · 8.08 MB
-
-### Carina
-
-[The Carina Nebula in infrared light](https://www.eso.org/public/images/eso1828a/) · ESO/J. Emerson/M. Irwin/J. Lewis · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-The portrait format offers a counterpoint to the horizontal panorama. Inspect the fine structure on a large display.
-
-`Images/Carina.jpg` · 3,744 × 4,000 · 12.04 MB
-
-### Twilight
-
-[Distant time-lapse of Paranal](https://www.eso.org/public/videos/uhd_bt_paranal_01/) · ESO/B. Tafreshi · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-This brief transition includes a black coded tail. Check the chosen out point against the actual player.
-
-`Films/Twilight.mp4` · 3,840 × 2,160 · 8.08 seconds · 55.26 MB
-
-### Nightfall
-
-[Night sky revealed over Paranal](https://www.eso.org/public/videos/uhd_bt_paranal_03/) · ESO/B.Tafreshi · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-Make this the middle of the three-shot study. The low variation in average gray level is part of the story.
-
-`Films/Nightfall.mp4` · 3,840 × 2,160 · 18.44 seconds · 119.43 MB
-
-### LaSilla
-
-[Milky Way moves over the NTT](https://www.eso.org/public/videos/bt_lasilla2_ntt/) · ESO/B. Tafreshi (twanight.org) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-The final scene keeps a human structure under the moving sky. Spell out La Silla on the screen.
-
-`Films/LaSilla.mp4` · 3,840 × 2,160 · 20.00 seconds · 82.42 MB
-
-### Volcanoes
-
-[Snowy Licancabur and Jurique](https://www.eso.org/public/images/alma_shiftchange/) · ESO · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-The vehicle below the peaks supplies scale. The title on the source page gives both names.
-
-`Images/Volcanoes.jpg` · 4,000 × 2,657 · 4.56 MB
-
-### Miscanti
-
-[Panorama of a beautiful habitat in the desert](https://www.eso.org/public/images/z4a5510-editar-cc/) · A. Duro/ESO · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-Use the whole sweep when introducing the Chilean landscape. Preserve the space at both ends of the water.
-
-`Images/Miscanti.jpg` · 4,000 × 1,039 · 1.80 MB
-
-### Sunset
-
-[Sunset at Paranal Observatory](https://www.eso.org/public/videos/pao-sunsetclouds/) · ESO/B. Tafreshi · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-The screening edition embeds a smaller silent copy of this original. Compare the red horizon with the blue hour at Miscanti.
-
-`Films/Sunset.mp4` · 3,840 × 2,160 · 10.64 seconds · 42.21 MB
-
-### Cloudscape
-
-[Time-lapse of unique cloudscape over La Silla](https://www.eso.org/public/videos/uhd_cm_lasilla_01/) · ESO/C.Malin · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
-
-Begin with the sun beside the tower. Play through the change of sky before selecting an excerpt.
-
-`Films/Cloudscape.mp4` · 3,840 × 2,160 · 60.96 seconds · 231.25 MB
-
-### Colorado
-
-[River Detail: Colorful Reflections](https://www.nps.gov/media/video/view.htm?id=E914CCBB-155D-451F-67145502215368AD) · NPS Video:Blum, Well, and Wang · Public domain (NPS)
-
-Use a short passage between two broader views. The ripples turn the rock wall into a moving surface.
-
-`Films/Colorado.mp4` · 1,920 × 1,080 · 41.17 seconds · 32.25 MB
-
-### NorthRim
-
-[North Rim Summer Timelapse - B-roll Video](https://www.nps.gov/media/video/view.htm?id=A0B31272-155D-451F-6789248D8761783B) · NPS Video: Blum, Wells, and Wang · Public domain (NPS)
-
-Consider the sequence around the middle of this longer reel when a demonstration needs several timeline jumps.
-
-`Films/NorthRim.mp4` · 1,920 × 1,080 · 102.42 seconds · 27.74 MB
+The nine photographs are full-size copies. The seven films are silent excerpts with adjusted brightness or color, converted to H.264 at 25 frames per second. Their listed licenses apply to these versions too. Use the source page for each full recording. [Credits.md](Credits.md) includes a recording plan and the credit lines for the edition. Keep the creator, title, links, license and changes with every work used.
 
 ### Moraine
 
 [Moraine Lake](https://commons.wikimedia.org/wiki/File:Moraine_Lake.jpg) · Mike Boehmer · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
 
-This is the opening plate. Carry the source and attribution into any recording that includes the reading view.
-
 `Images/Moraine.jpg` · 4,000 × 2,775 · 9.95 MB
+
+### Peyto
+
+[Peyto Lake, August 2009](https://commons.wikimedia.org/wiki/File:Peyto_Lake_Aug_2009.jpg) · Jbindy2 · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+
+`Images/Peyto.jpg` · 5,836 × 2,132 · 4.53 MB
+
+### Atoll
+
+[Maldives, your perfect holiday destination](https://commons.wikimedia.org/wiki/File:Maldives%2C_your_perfect_holiday_destination_-_Flickr_-_nattu.jpg) · Nattu · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
+
+`Images/Atoll.jpg` · 4,288 × 2,848 · 6.68 MB
+
+### Bloom
+
+[Mount Rainier from Skyline Trail wildflowers](https://commons.wikimedia.org/wiki/File:Mount_Rainier_from_Skyline_Trail_wildflowers.jpg) · Lianguanlun · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+`Images/Bloom.jpg` · 6,000 × 4,000 · 4.24 MB
+
+### Prism
+
+[Aerial view of Grand Prismatic](https://commons.wikimedia.org/wiki/File:Aerial_view_of_Grand_Prismatic_%2823428929375%29.jpg) · NPS / Jim Peaco · Public domain (NPS)
+
+`Images/Prism.jpg` · 2,238 × 3,369 · 6.40 MB
+
+### Wave
+
+[Ocean Waves](https://commons.wikimedia.org/wiki/File:Ocean_Waves.jpg) · 4clovelly · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+
+`Images/Wave.jpg` · 5,312 × 2,988 · 8.18 MB
+
+### Oeschinensee
+
+[Oeschinensee lake](https://commons.wikimedia.org/wiki/File:Oeschinensee_lake.jpg) · Paolo Sgarbanti · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+
+`Images/Oeschinensee.jpg` · 5,702 × 3,117 · 11.56 MB
+
+### Rain
+
+[Grand Canyon National Park Summer Showers, South Rim Village](https://commons.wikimedia.org/wiki/File:Grand_Canyon_National_Park_Summer_Showers_-_South_Rim_Village._%2851333900549%29.jpg) · Grand Canyon National Park · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
+
+`Images/Rain.jpg` · 3,380 × 1,901 · 3.62 MB
+
+### Island
+
+[Maldives Islands](https://commons.wikimedia.org/wiki/File:Maldives_Islands_-_Flickr_-_nattu.jpg) · Nattu · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
+
+`Images/Island.jpg` · 2,047 × 1,361 · 0.34 MB
+
+### Clouds
+
+[Cloud timelapse](https://commons.wikimedia.org/wiki/File:Cloud_timelapse.webm) · John Fowler (away) · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
+
+`Films/Clouds.mp4` · 3,840 × 2,160 · 8.08 seconds · source start 18 s · 12.95 MB
+
+### Bled
+
+[Slovenia – Lake Bled. Drone footage](https://commons.wikimedia.org/wiki/File:Slovenia-_Lake_Bled._Drone_footage.webm) · Depp · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+`Films/Bled.mp4` · 3,840 × 2,160 · 18.44 seconds · source start 15 s · 94.85 MB
+
+### Pacific
+
+[Cinematic FPV Flight on Washington Coast – 4K](https://commons.wikimedia.org/wiki/File:Cinematic_FPV_Flight_on_Washington_Coast_-_4K.webm) · Holler FPV · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+
+`Films/Pacific.mp4` · 3,840 × 2,160 · 20.00 seconds · source start 16 s · 71.39 MB
+
+### Surf
+
+[Aerial view of sand beach. Top view sea waves. Drone footage](https://commons.wikimedia.org/wiki/File:Aerial_view_of_sand_beach._Top_view_sea_waves._Drone_footage.webm) · Nature video, HD - 4K · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+
+`Films/Surf.mp4` · 1,920 × 1,080 · 44.00 seconds · source start 1 s · 86.23 MB
+
+### Canyon
+
+[Time-lapse Video from Yaki Point on the South Rim](https://www.nps.gov/media/video/view.htm?id=86B0B928-155D-451F-6702D6AE1A150C99) · NPS Video: M. Quinn · Public domain (NPS)
+
+`Films/Canyon.mp4` · 1,920 × 1,080 · 41.60 seconds · source start 0 s · 26.94 MB
+
+### Summit
+
+[Time-lapse of unique cloudscape over La Silla](https://www.eso.org/public/videos/uhd_cm_lasilla_01/) · ESO/C.Malin · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+`Films/Summit.mp4` · 3,840 × 2,160 · 14.00 seconds · source start 1 s · 29.48 MB
+
+### Laguna
+
+[40 seconds over Laguna Beach California by Don Ramey Logan alt 1](https://commons.wikimedia.org/wiki/File:40_seconds_over_Laguna_Beach_California_by_Don_Ramey_Logan_alt_1.webm) · Video by Don Ramey Logan · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+
+`Films/Laguna.mp4` · 3,840 × 2,160 · 23.00 seconds · source start 10 s · 69.37 MB
 
 ---
 
-**Night Shift** · The Silkpane field guide
-
-The implementation passages above are from [Silkpane, revision c8f9de5](https://github.com/lgqfhwy/silkpane/tree/c8f9de5f09ecad99587d9ae0c88f85b7860a2e04). The media licenses apply to the individual works identified in the location index. See [ESO's credit guidance](https://www.eso.org/public/copyright/) and the individual National Park Service records for details.
-
-The last frame belongs to the people who made the pictures. Leave their names up long enough to read them.
+**Daylight** · The Silkpane field guide
