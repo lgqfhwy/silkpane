@@ -9,7 +9,8 @@ const (
 	iconTree
 	iconSearch
 	iconPlus
-	iconMore
+	iconSortName
+	iconClock
 	iconFolder
 	iconPage
 	iconBack
@@ -24,16 +25,17 @@ const (
 func sidebarIcon(c *ui.Context, icon sidebarGlyph, ink ui.Color) {
 	w, h := float32(14), float32(14)
 	switch icon {
+	case iconSortName:
+		ui.Text(c, "A↓").SingleLine().FontSize(12).TextColor(ink)
+		return
 	case iconChevron:
 		w, h = 8, 4
 	case iconSidebar:
 		h = 12
 	case iconOutline:
 		h = 11
-	case iconTree, iconPlus:
+	case iconTree, iconPlus, iconClock:
 		w, h = 12, 12
-	case iconMore:
-		w, h = 3, 12
 	case iconEllipsis:
 		w, h = 12, 2
 	case iconFolder:
@@ -94,10 +96,10 @@ func sidebarIcon(c *ui.Context, icon sidebarGlyph, ink ui.Color) {
 		case iconPlus:
 			p.Fill(ui.Rect{X: x, Y: y + 5.5, W: 12, H: 1}, ink, 0)
 			p.Fill(ui.Rect{X: x + 5.5, Y: y, W: 1, H: 12}, ink, 0)
-		case iconMore:
-			for i := 0; i < 3; i++ {
-				p.Fill(ui.Rect{X: x + .5, Y: y + float32(i)*4.5, W: 2, H: 2}, ink, 1)
-			}
+		case iconClock:
+			p.Stroke(r, ink, 6, 1)
+			p.Line(x+6, y+3, x+6, y+6, 1, ink)
+			p.Line(x+6, y+6, x+9, y+7.5, 1, ink)
 		case iconEllipsis:
 			for i := 0; i < 3; i++ {
 				p.Fill(ui.Rect{X: x + float32(i)*5, Y: y, W: 2, H: 2}, ink, 1)
