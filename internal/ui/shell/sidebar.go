@@ -424,7 +424,7 @@ func (a *App) navigate(d *TabDoc, i int) {
 		if d.PDFNative != nil {
 			a.pdfHost.goPage(i)
 		} else if i < len(d.pageOffsets) {
-			d.PDFScroll.Y = d.pageOffsets[i] - 12
+			d.PDFScroll.Y = max(0, d.pageOffsets[i]-12)
 		}
 	default:
 		if d.Kind == KindMarkdown && d.MDMode == mdReading {

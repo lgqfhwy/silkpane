@@ -4,6 +4,7 @@ package shell
 
 import (
 	"errors"
+	"math"
 	"runtime"
 	"strings"
 	"structs"
@@ -390,10 +391,12 @@ func (h *pdfHost) ensure(onUpdate func()) bool {
 		v.Send(pdfSels[sSetDisplayMode], int(pdfDisplaySinglePageContinuous))
 		v.Send(pdfSels[sSetDisplaysPageBreaks], true)
 		v.Send(pdfSels[sSetAutoScales], false)
-		// NSEdgeInsets has the same four CGFloat fields as pdfRect, ordered
-		// top, left, bottom, right. Preserve PDFKit's vertical page breaks.
+		// NSEdgeInsets is ordered top, left, bottom, right. Put the entire
+		// page break below each sheet so the first sheet starts flush.
 		margins := pdfMsgRect(v, objc.RegisterName("pageBreakMargins"))
-		margins.Y, margins.H = 0, 0
+		// PDFKit rounds the document height separately from page origins.
+		// Fractional breaks can leave a visible strip above the first page.
+		margins = pdfRect{W: math.Round(margins.X + margins.W)}
 		v.Send(objc.RegisterName("setPageBreakMargins:"), margins)
 		v.Send(pdfSels[sSetAcceptsDraggedFiles], false)
 		if aqua := objc.ID(objc.GetClass("NSAppearance")).Send(pdfSels[sAppearanceNamed], pdfNSString("NSAppearanceNameAqua")); aqua != 0 {
@@ -784,7 +787,9 @@ func (h *pdfHost) fitToWidth() {
 	h.attaching = true
 	// A vertical scroller may appear or disappear as the scale changes.
 	for range 3 {
-		scale := pdfMsgRect(clip, pdfSels[sFrame]).W / width
+		// Round inward by one float step. Otherwise a 433-point clip
+		// can report 611.9999999999999 for a 612-point page and scroll horizontally.
+		scale := math.Nextafter(pdfMsgRect(clip, pdfSels[sFrame]).W/width, 0)
 		if scale <= 0 || scale == pdfMsgFloat(h.view, pdfSels[sScaleFactor]) {
 			break
 		}
