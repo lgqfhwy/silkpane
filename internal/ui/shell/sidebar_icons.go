@@ -10,7 +10,6 @@ const (
 	iconSearch
 	iconPlus
 	iconMore
-	iconList
 	iconFolder
 	iconPage
 	iconBack
@@ -33,8 +32,6 @@ func sidebarIcon(c *ui.Context, icon sidebarGlyph, ink ui.Color) {
 		h = 11
 	case iconTree, iconPlus:
 		w, h = 12, 12
-	case iconList:
-		w, h = 10, 12
 	case iconMore:
 		w, h = 3, 12
 	case iconEllipsis:
@@ -104,11 +101,6 @@ func sidebarIcon(c *ui.Context, icon sidebarGlyph, ink ui.Color) {
 		case iconEllipsis:
 			for i := 0; i < 3; i++ {
 				p.Fill(ui.Rect{X: x + float32(i)*5, Y: y, W: 2, H: 2}, ink, 1)
-			}
-		case iconList:
-			p.Stroke(r, ink, 0, 1)
-			for _, dy := range []float32{4, 8} {
-				p.Line(x+1, y+dy, x+9, y+dy, 1, ink)
 			}
 		case iconFolder:
 			p.Fill(ui.Rect{X: x, Y: y, W: 6, H: 5}, ink, 1.5)
