@@ -11,12 +11,14 @@ COMPILE_darwin_arm64 = $(COMPACT) -gcflags=runtime=
 # On the two largest targets use compact symbol names and the standard library's pure-Go
 # algorithms. The offline desktop client does not use net/http's HTTP/2 stack.
 # Avoid a second, stack-allocation path for variable-length slices on these targets.
-SMALL_X86 = -gcflags='all=-l -d=maxshapelen=16,variablemakethreshold=0'
+# A hashed Go shape name takes 64 hex digits. Keep shorter names as written.
+SMALL_X86 = -l -d=maxshapelen=64,variablemakethreshold=0
 TAGS_darwin_arm64 = ,silkpane_native_pdf
 TAGS_darwin_amd64 = ,purego,nethttpomithttp2,silkpane_native_pdf
 TAGS_windows_amd64 = ,purego,nethttpomithttp2
-COMPILE_darwin_amd64 = $(SMALL_X86)
-COMPILE_windows_amd64 = $(SMALL_X86)
+# Hoisting loop invariants adds about 12 KB to the Intel Mac executable with Go 1.27.
+COMPILE_darwin_amd64 = -gcflags='all=$(SMALL_X86),ssa/loop_invariant/off'
+COMPILE_windows_amd64 = -gcflags='all=$(SMALL_X86)'
 # Share the runtime allocation paths on Intel releases to fit the single-binary budget.
 # The Intel Mac release uses the smaller classic Go garbage collector.
 ENV_darwin_amd64 = GOEXPERIMENT=nosizespecializedmalloc,nogreenteagc

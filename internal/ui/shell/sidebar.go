@@ -486,63 +486,140 @@ func (a *App) renderOutline(c *ui.Context, doc *TabDoc, pal theme.Palette, filte
 }
 
 func (a *App) renderWorkspaceFooter(c *ui.Context, pal theme.Palette) {
+	name := "Open Folder…"
+	if a.workspaceRoot != "" {
+		name = filepath.Base(a.workspaceRoot)
+	}
 	ui.Row(c.Key("workspace-footer")).Label("Workspace footer").Absolute().Left(0).Right(1).Bottom(0).
-		Height(footerHeight).AlignItems(ui.Center).Background(pal.SidebarBg).
-		BorderWidth(1, 0, 0, 0).BorderColor(pal.Border).Children(func() {
-		name := "Open Folder…"
-		if a.workspaceRoot != "" {
-			name = filepath.Base(a.workspaceRoot)
+		Height(footerHeight).Background(pal.SidebarBg).BorderWidth(1, 0, 0, 0).BorderColor(pal.Border).Children(func() {
+		menu := ui.MenuBase(c.Key("folder"), &a.folderMenuOpen)
+		folder := menu.Trigger.Label(name).Fill().Center().PaddingX(10).Cursor(ui.CursorPointer)
+		ink := pal.TextMuted
+		if folder.Hovered() || menu.Open() {
+			folder.Background(pal.FileSelection)
+			ink = pal.Text
 		}
-		// Balance the menu button and its outer margin to center the folder name.
-		folder := ui.ButtonBase(c.Key("folder")).Label(name).Grow(1).Width(0).Height(sidebarButtonSize).
-			MarginLeft(sidebarButtonSize + 1).Center().Clip().Cursor(ui.CursorPointer)
-		folder.Children(func() { ui.Text(c, name).SingleLine().FontSize(12).TextColor(pal.TextMuted) })
-		more := sidebarButton(c.Key("more"), pal, "Workspace actions").MarginRight(1)
-		more.Children(func() { sidebarIcon(c, iconMore, pal.TextMuted) })
-		if more.Clicked() {
-			a.folderMenuOpen = !a.folderMenuOpen
-		}
-		folder.PopoverMenuButton(a.workspaceMenu, ui.PopoverMenuButtonOptions{Open: &a.folderMenuOpen, At: ui.AnchorTopStart, Self: ui.AnchorBottomStart})
+		folder.Children(func() {
+			ui.Text(c, name).SingleLine().TruncateMiddle().FontSize(12).TextColor(ink)
+		})
+		menu.Popup(func(panel ui.Element) {
+			// Match the sidebar's inner width, leaving a small inset on both sides.
+			const inset = 5
+			panel.Label("Workspace menu").AttachTo(folder, ui.AnchorTop, ui.AnchorBottom).
+				Width(a.sidebarWidth-1-2*inset).MarginBottom(3).Padding(5).Radius(7).
+				Background(pal.SidebarBg).Border(1, pal.Border).Shadow(0, 2, 10, 0, ui.RGBA(0, 0, 0, .11))
+			a.workspaceMenu(c, menu, pal)
+		})
 	})
 }
 
-func (a *App) workspaceMenu(m *ui.Menu) {
-	if m.Item("New File").Chosen() {
-		a.newWorkspaceFile()
+func (a *App) workspaceMenu(c *ui.Context, menu ui.MenuParts, pal theme.Palette) {
+	heading := func(text string) {
+		ui.Text(c, text).SingleLine().FontSize(12).FontWeight(500).TextColor(pal.TextMuted).Margin(3, 5, 4, 5)
 	}
-	if m.Item("Search").Shortcut(ui.Cmd|ui.Shift, ui.KeyF).Chosen() {
-		a.ToggleFileSearch()
+	divider := func() {
+		ui.Box(c).FillWidth().Height(1).Shrink(0).MarginY(4).Background(pal.Border)
 	}
-	if m.Item(revealLabel()).Disabled(a.workspaceRoot == "").Chosen() {
-		mygo.Shell.ShowItemInFolder(a.workspaceRoot)
-	}
-	if m.Item("Open Folder…").Chosen() {
-		a.OpenFolderDialog()
-	}
-	if m.Item("Refresh Folder").Disabled(a.files.root == nil).Chosen() {
-		a.refreshFiles()
-	}
-	m.Separator()
-	if m.Item("Group By Folder").Checked(!a.files.order.mixed).Chosen() {
-		a.files.order.mixed = !a.files.order.mixed
-		a.refreshFiles()
-	}
-	for _, label := range []string{"Sort by Name", "Sort by Modification Date"} {
-		date := label == "Sort by Modification Date"
-		if m.Item(label).Radio(a.files.order.byDate == date).Chosen() {
-			a.files.order.byDate = date
-			a.refreshFiles()
+	row := func(item ui.Element, label string) ui.Element {
+		item.Label(label).Height(24).Shrink(0).FillWidth().Padding(0, 9, 0, 14).Gap(6).AlignItems(ui.Center).Radius(4)
+		if item.Highlighted() && !item.IsDisabled() {
+			item.Background(pal.FileSelection)
 		}
+		return item
 	}
-	if len(a.recentWorkspaces) > 0 {
-		m.Separator()
-		m.Submenu("Recent Locations", func(m *ui.Menu) {
-			for _, dir := range a.recentWorkspaces {
-				if m.Item(dir).Radio(dir == a.workspaceRoot).Chosen() {
-					a.OpenFolder(dir)
-					return
-				}
+	action := func(label string, enabled bool) bool {
+		item := row(menu.Item().Disabled(!enabled), label)
+		item.Children(func() {
+			ui.Text(c, label).SingleLine().FontSize(12.5).TextColor(pal.Text)
+			if label == "Search" {
+				item.KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyF)
+				ui.Box(c).Grow(1)
+				ui.Text(c, ui.ShortcutText(ui.Cmd|ui.Shift, ui.KeyF)).SingleLine().FontSize(11.5).TextColor(pal.TextMuted)
 			}
 		})
+		return item.Clicked()
+	}
+	heading("Actions")
+	if action("New File", true) {
+		a.newWorkspaceFile()
+	}
+	if action("Search", true) {
+		a.ToggleFileSearch()
+	}
+	if action(revealLabel(), a.workspaceRoot != "") {
+		mygo.Shell.ShowItemInFolder(a.workspaceRoot)
+	}
+	if action("Open Folder…", true) {
+		a.OpenFolderDialog()
+	}
+	if action("Refresh Folder", a.files.root != nil) {
+		a.refreshFiles()
+	}
+	divider()
+	menu.Group(func(group ui.Element) {
+		group.Label("Sort").FillWidth().AlignItems(ui.Center).Gap(3).Shrink(0)
+		heading("Sort")
+		ui.Box(c).Grow(1)
+		sortButton := func(label string, icon sidebarGlyph, selected bool) bool {
+			var item ui.Element
+			if icon == iconFolder {
+				item = menu.CheckItem(selected)
+			} else {
+				item = menu.RadioItem(selected)
+			}
+			item.Label(label).Tooltip(label).Size(27, 24).Center().Radius(4)
+			ink := pal.TextMuted
+			if selected {
+				item.Background(pal.AccentSoft)
+				ink = pal.Accent
+			}
+			if item.Highlighted() {
+				item.Background(pal.FileSelection)
+			}
+			item.Children(func() {
+				sidebarIcon(c, icon, ink)
+			})
+			return item.Clicked()
+		}
+		order := &a.files.order
+		if sortButton("Group By Folder", iconFolder, !order.mixed) {
+			order.mixed = !order.mixed
+			a.refreshFiles()
+		}
+		if sortButton("Sort by Name", iconSortName, !order.byDate) {
+			order.byDate = false
+			a.refreshFiles()
+		}
+		if sortButton("Sort by Modification Date", iconClock, order.byDate) {
+			order.byDate = true
+			a.refreshFiles()
+		}
+	})
+	if len(a.recentWorkspaces) == 0 {
+		return
+	}
+	divider()
+	heading("Recent Locations")
+	for _, dir := range a.recentWorkspaces {
+		name := filepath.Base(dir)
+		for _, other := range a.recentWorkspaces {
+			if dir != other && filepath.Base(other) == name {
+				name = dir
+				break
+			}
+		}
+		current := dir == a.workspaceRoot
+		item := row(menu.RadioItem(current), name).Tooltip(dir)
+		item.Children(func() {
+			sidebarIcon(c, iconFolder, pal.TextMuted)
+			ui.Text(c, name).SingleLine().TruncateStart().Grow(1).Width(0).FontSize(12.5).TextColor(pal.Text)
+			if current {
+				ui.Box(c).Size(6, 6).Radius(3).Background(pal.Accent)
+			}
+		})
+		if item.Clicked() {
+			a.OpenFolder(dir)
+			return
+		}
 	}
 }
