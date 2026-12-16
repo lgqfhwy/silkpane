@@ -1205,7 +1205,7 @@ func TestDocumentChromeByFormat(t *testing.T) {
 			if _, ok := tt.Find("Paper"); ok {
 				t.Fatal("document chrome displays the theme name")
 			}
-			if tt.HasText("Document status bar") || tt.HasText("Workspace actions") == calm {
+			if tt.HasText("Document status bar") || tt.HasText("Workspace actions") || tt.HasText("Workspace footer") == calm {
 				t.Fatalf("unexpected document chrome %v", tt.Texts())
 			}
 			wantOutline := kind == shell.KindWord || kind == shell.KindExcel || kind == shell.KindPPT || kind == shell.KindCode

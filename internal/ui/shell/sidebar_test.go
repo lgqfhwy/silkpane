@@ -50,6 +50,19 @@ func sidebarClick(t *testing.T, tt *ui.Tester, label string) {
 	tt.Frame()
 }
 
+func openWorkspaceMenu(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	footer, ok := tt.Find("Workspace footer")
+	if !ok {
+		t.Fatal("missing workspace footer")
+	}
+	tt.ClickAt(footer.X+footer.W/2, footer.Y+footer.H/2)
+	tt.Frame()
+	if _, ok := tt.Find("New File"); !ok {
+		t.Fatal("the folder name did not open the workspace menu")
+	}
+}
+
 func clickTitleButton(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	bar, ok := tt.Find("Document title bar")
@@ -150,9 +163,14 @@ func TestSidebarWithoutFolder(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleMenuButton, "Open Folder…"); !ok || tt.HasText("Open Documents") {
 		t.Fatal("unexpected empty workspace footer or document list")
 	}
-	sidebarClick(t, tt, "Workspace actions")
-	if refresh, ok := tt.Access("Refresh Folder"); !ok || !refresh.Disabled {
-		t.Fatal("refresh should be disabled without a folder")
+	openWorkspaceMenu(t, tt)
+	for _, label := range []string{"Refresh Folder", revealLabel()} {
+		if item, ok := tt.Access(label); !ok || !item.Disabled {
+			t.Fatalf("%s should be disabled without a folder", label)
+		}
+	}
+	if _, ok := tt.Find("Recent Locations"); ok {
+		t.Fatal("unexpected empty recent locations section")
 	}
 	sidebarClick(t, tt, "New File")
 	checkSelection(t, tt, ui.RoleTreeItem, "Untitled.md •", true)
@@ -231,11 +249,11 @@ func TestSidebarWorkspace(t *testing.T) {
 	}
 	sidebarClick(t, tt, "src")
 	workspaceFixture(t, dir, "src/new.md", "# Fresh")
-	sidebarClick(t, tt, "Workspace actions")
+	openWorkspaceMenu(t, tt)
 	sidebarClick(t, tt, "Refresh Folder")
 	awaitSidebar(t, tt, func() bool { return tt.HasText("new.md") })
 	workspaceFixture(t, dir, "Untitled.md", "keep me")
-	sidebarClick(t, tt, "Workspace actions")
+	openWorkspaceMenu(t, tt)
 	sidebarClick(t, tt, "New File")
 	awaitSidebar(t, tt, func() bool { return a.activeDoc().Title == "Untitled 2.md" && a.files.root.Loaded })
 	checkTabCount(t, a, tt, 1)
@@ -386,7 +404,7 @@ func TestSidebarSwitchFromUntitled(t *testing.T) {
 			a := NewApp()
 			a.ToggleSidebar()
 			tt := ui.NewTester(a.View, 900, 600)
-			sidebarClick(t, tt, "Workspace actions")
+			openWorkspaceMenu(t, tt)
 			sidebarClick(t, tt, "New File")
 			draft := a.activeDoc()
 			if edited {
@@ -427,7 +445,7 @@ func TestSidebarNewFileCommitsPendingCell(t *testing.T) {
 	if !a.activeDoc().EditingCell {
 		t.Fatal("expected a pending cell edit")
 	}
-	sidebarClick(t, tt, "Workspace actions")
+	openWorkspaceMenu(t, tt)
 	sidebarClick(t, tt, "New File")
 	checkTabCount(t, a, tt, 1)
 	if a.activeDoc().Path != filepath.Join(dir, "Untitled.md") {
@@ -762,12 +780,12 @@ func TestMarkdownSidebarHoverAndPopover(t *testing.T) {
 	tt := ui.NewTester(a.View, 1000, 640)
 	check := func(want bool) {
 		t.Helper()
-		for _, name := range []string{"New Markdown file", "Switch to File List", "Switch to File Tree"} {
+		for _, name := range []string{"Workspace actions", "New Markdown file", "Switch to File List", "Switch to File Tree"} {
 			if _, ok := tt.Find(name); ok {
 				t.Fatalf("unexpected workspace footer control %q", name)
 			}
 		}
-		for _, name := range []string{"Switch to Outline", "Toggle file search", "Workspace actions", "Workspace footer"} {
+		for _, name := range []string{"Switch to Outline", "Toggle file search", "Workspace footer"} {
 			if _, ok := tt.Find(name); ok != want {
 				t.Fatalf("%s visible=%v, want %v", name, ok, want)
 			}
@@ -785,28 +803,21 @@ func TestMarkdownSidebarHoverAndPopover(t *testing.T) {
 	check(true)
 	folder, _ := tt.AccessByRole(ui.RoleMenuButton, filepath.Base(dir))
 	footer, _ := tt.Find("Workspace footer")
-	more, _ := tt.Find("Workspace actions")
-	if more.X+more.W != footer.X+footer.W-1 || folder.Bounds.X+folder.Bounds.W/2 != footer.X+footer.W/2 ||
-		folder.Bounds.X+folder.Bounds.W != more.X || folder.Bounds.Y != more.Y {
-		t.Fatalf("footer positions: %+v %+v %+v", footer, folder.Bounds, more)
+	if folder.Bounds.X != footer.X || folder.Bounds.W != footer.W {
+		t.Fatalf("folder trigger %+v does not span footer %+v", folder.Bounds, footer)
 	}
-	tt.ClickAt(folder.Bounds.X+folder.Bounds.W/2, folder.Bounds.Y+13)
-	for _, opener := range []string{"folder label", "Workspace actions"} {
-		if opener == "Workspace actions" {
-			sidebarClick(t, tt, opener)
+	openWorkspaceMenu(t, tt)
+	tt.Move(700, 300)
+	check(true)
+	for _, label := range []string{"New File", "Search", revealLabel(), "Open Folder…", "Refresh Folder", "Group By Folder", "Sort by Name", "Sort by Modification Date", "Recent Locations"} {
+		if _, ok := tt.Access(label); !ok {
+			t.Fatalf("%s missing from folder menu", label)
 		}
-		tt.Move(700, 300)
-		check(true)
-		for _, label := range []string{"New File", "Search", revealLabel(), "Open Folder…", "Refresh Folder", "Group By Folder", "Sort by Name", "Sort by Modification Date", "Recent Locations"} {
-			if _, ok := tt.Access(label); !ok {
-				t.Fatalf("%s missing from %s menu", label, opener)
-			}
-		}
-		tt.Key(0, ui.KeyEscape)
-		tt.Frame()
-		check(false)
-		tt.Move(120, 300)
 	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	check(false)
+	tt.Move(120, 300)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	tt.Move(700, 300)
 	checkSearch(t, tt, true)
@@ -1174,15 +1185,12 @@ func TestWorkspaceMenuSortAndRecentLocations(t *testing.T) {
 		}
 	}
 	tt := ui.NewTester(a.View, 900, 600)
-	choose := func(path ...string) {
+	choose := func(label string) {
 		t.Helper()
-		sidebarClick(t, tt, "Workspace actions")
-		if err := tt.ChooseMenuItem(path...); err != nil {
-			t.Fatal(err)
-		}
-		tt.Frame()
+		openWorkspaceMenu(t, tt)
+		sidebarClick(t, tt, label)
 	}
-	choose("Recent Locations", dir)
+	choose(filepath.Base(dir))
 	if a.workspaceRoot != dir || a.recentWorkspaces[0] != dir {
 		t.Fatal("recent location did not activate")
 	}
@@ -1295,6 +1303,63 @@ func TestOutlineSearchAndCaretMarker(t *testing.T) {
 		t.Fatal("back lost outline or retained query")
 	}
 	check("Third", true)
+}
+
+func TestWorkspaceMenuAlignment(t *testing.T) {
+	dir := t.TempDir()
+	a := NewApp()
+	const longName = "a-long-workspace-name-that-needs-truncation"
+	for _, name := range []string{"first", "one/Studio", "two/Studio", "third", "fourth", longName} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(path, 0755); err != nil {
+			t.Fatal(err)
+		}
+		a.OpenFolder(path)
+	}
+	tt := ui.NewTester(a.View, 720, 480)
+	for _, width := range []float32{180, 270, 500} {
+		tt.SetSize(max(720, int(width)+420), 480)
+		a.sidebarWidth = width
+		tt.Frame()
+		openWorkspaceMenu(t, tt)
+		footer, _ := tt.Find("Workspace footer")
+		panel, ok := tt.Find("Workspace menu")
+		if !ok || footer.W != width-1 || panel.X != footer.X+5 || panel.W != footer.W-10 || panel.Y < 0 || panel.Y+panel.H > footer.Y {
+			t.Fatalf("menu %+v is not aligned above footer %+v", panel, footer)
+		}
+		if current, ok := tt.AccessByRole(ui.RoleMenuItemRadio, longName); !ok || !current.Checked {
+			t.Fatal("current workspace is not marked")
+		}
+		for _, label := range []string{
+			"New File", "Search", revealLabel(), "Open Folder…", "Refresh Folder",
+			"Group By Folder", "Sort by Name", "Sort by Modification Date",
+			"first", filepath.Join(dir, "one", "Studio"), filepath.Join(dir, "two", "Studio"),
+		} {
+			r, ok := tt.Find(label)
+			if !ok || r.W == 0 || r.X < panel.X || r.X+r.W > panel.X+panel.W || r.Y < panel.Y || r.Y+r.H > panel.Y+panel.H {
+				t.Fatalf("%q at %+v outside menu %+v", label, r, panel)
+			}
+		}
+		tt.ClickAt(footer.X+footer.W/2, footer.Y+10)
+		tt.Frame()
+		if a.folderMenuOpen {
+			t.Fatal("folder button did not dismiss its menu")
+		}
+	}
+	openWorkspaceMenu(t, tt)
+	tt.ClickAt(760, 350)
+	tt.Frame()
+	if a.folderMenuOpen {
+		t.Fatal("outside click did not dismiss the menu")
+	}
+	openWorkspaceMenu(t, tt)
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !a.searchOpen || a.folderMenuOpen {
+		t.Fatal("keyboard choice did not open search and dismiss the menu")
+	}
 }
 
 func TestMarkdownFooterOverlayGeometry(t *testing.T) {
