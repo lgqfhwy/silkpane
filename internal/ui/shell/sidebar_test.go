@@ -256,15 +256,12 @@ func TestSidebarSwitchesInPlace(t *testing.T) {
 	if err := os.Truncate(filepath.Join(dir, names[1]), textdoc.LargeFileThreshold); err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"tree", "list", "search"} {
+	for _, mode := range []string{"tree", "search"} {
 		t.Run(mode, func(t *testing.T) {
 			a := NewApp()
 			a.OpenFolder(dir)
 			tt := ui.NewTester(a.View, 900, 600)
-			switch mode {
-			case "list":
-				sidebarClick(t, tt, "Switch to File List")
-			case "search":
+			if mode == "search" {
 				sidebarClick(t, tt, "Toggle file search")
 				tt.Type("note-")
 			}
@@ -736,29 +733,24 @@ func TestSidebarOutlineAndFileViews(t *testing.T) {
 	sidebarClick(t, tt, "Switch to Files")
 	sidebarClick(t, tt, "src")
 	awaitSidebar(t, tt, func() bool { return tt.HasText("nested") })
-	sidebarClick(t, tt, "Switch to File List")
-	awaitSidebar(t, tt, func() bool { return tt.HasText("other.go") })
-	_, folderRow := tt.AccessByRole(ui.RoleTreeItem, "src")
-	if !tt.HasText("go.mod") || !tt.HasText("go.sum") || !tt.HasText(".gitignore") || tt.HasText("secret") || tt.HasText(".DS_Store") || folderRow {
-		t.Fatal("flat file list has unexpected contents")
+	_, gitDir := tt.AccessByRole(ui.RoleTreeItem, ".git")
+	if !tt.HasText("go.mod") || !tt.HasText("go.sum") || !tt.HasText(".gitignore") || gitDir || tt.HasText(".DS_Store") {
+		t.Fatal("unexpected files in workspace tree")
 	}
-	matches := 0
-	for _, e := range a.files.index {
-		if e.Name == "notes.md" {
-			matches++
-		}
+	if a.files.index != nil || a.files.search != nil {
+		t.Fatal("browsing the tree started a recursive search")
 	}
-	if matches != 2 {
+	sidebarClick(t, tt, "Toggle file search")
+	tt.Type("notes.md")
+	awaitSidebar(t, tt, func() bool { return len(a.files.matches) == 2 })
+	if a.files.matches[0].Path == a.files.matches[1].Path {
 		t.Fatal("duplicate basenames must remain independently addressable")
 	}
+	sidebarClick(t, tt, "Close Search")
 	sidebarClick(t, tt, "Switch to Outline")
 	sidebarClick(t, tt, "Switch to Files")
-	if !tt.HasText("other.go") {
-		t.Fatal("return from outline lost the flat presentation")
-	}
-	sidebarClick(t, tt, "Switch to File Tree")
 	if !tt.HasText("nested") || tt.HasText("other.go") {
-		t.Fatal("return to tree lost folder expansion")
+		t.Fatal("search or outline changed folder expansion")
 	}
 }
 
@@ -770,10 +762,12 @@ func TestMarkdownSidebarHoverAndPopover(t *testing.T) {
 	tt := ui.NewTester(a.View, 1000, 640)
 	check := func(want bool) {
 		t.Helper()
-		if _, ok := tt.Find("New Markdown file"); ok {
-			t.Fatal("unexpected new file button in workspace footer")
+		for _, name := range []string{"New Markdown file", "Switch to File List", "Switch to File Tree"} {
+			if _, ok := tt.Find(name); ok {
+				t.Fatalf("unexpected workspace footer control %q", name)
+			}
 		}
-		for _, name := range []string{"Switch to Outline", "Toggle file search", "Workspace actions", "Switch to File List", "Workspace footer"} {
+		for _, name := range []string{"Switch to Outline", "Toggle file search", "Workspace actions", "Workspace footer"} {
 			if _, ok := tt.Find(name); ok != want {
 				t.Fatalf("%s visible=%v, want %v", name, ok, want)
 			}
@@ -792,10 +786,9 @@ func TestMarkdownSidebarHoverAndPopover(t *testing.T) {
 	folder, _ := tt.AccessByRole(ui.RoleMenuButton, filepath.Base(dir))
 	footer, _ := tt.Find("Workspace footer")
 	more, _ := tt.Find("Workspace actions")
-	view, _ := tt.Find("Switch to File List")
-	if view.X+view.W/2 != footer.W-14 || more.X+more.W/2 != footer.W-40 ||
-		folder.Bounds.X+folder.Bounds.W/2 != footer.W/2 || folder.Bounds.X+folder.Bounds.W != more.X || folder.Bounds.Y != more.Y || more.Y != view.Y {
-		t.Fatalf("footer positions: %+v %+v %+v %+v", footer, folder.Bounds, more, view)
+	if more.X+more.W != footer.X+footer.W-1 || folder.Bounds.X+folder.Bounds.W/2 != footer.X+footer.W/2 ||
+		folder.Bounds.X+folder.Bounds.W != more.X || folder.Bounds.Y != more.Y {
+		t.Fatalf("footer positions: %+v %+v %+v", footer, folder.Bounds, more)
 	}
 	tt.ClickAt(folder.Bounds.X+folder.Bounds.W/2, folder.Bounds.Y+13)
 	for _, opener := range []string{"folder label", "Workspace actions"} {
@@ -1211,27 +1204,25 @@ func TestWorkspaceMenuSortAndRecentLocations(t *testing.T) {
 	tree("zebra.md", "middle.md", "alpha.md", "beta")
 	choose("Group By Folder")
 	tree("beta", "zebra.md", "middle.md", "alpha.md")
-	sidebarClick(t, tt, "Switch to File List")
-	awaitSidebar(t, tt, func() bool { return a.files.index != nil })
-	if a.files.index[0].Name != "zebra.md" || a.files.index[3].Name != "nested.md" {
-		t.Fatal("flat list ignored modification dates")
+	search := func(names ...string) {
+		t.Helper()
+		choose("Search")
+		tt.Type(".md")
+		awaitSidebar(t, tt, func() bool { return a.files.index != nil })
+		var got []string
+		for _, e := range a.files.matches {
+			got = append(got, e.Name)
+		}
+		if !slices.Equal(got, names) {
+			t.Fatalf("search results %v, want %v", got, names)
+		}
+		sidebarClick(t, tt, "Close Search")
 	}
-	if _, ok := tt.Find("beta"); !ok {
-		t.Fatal("missing folder heading in grouped list")
-	}
+	search("zebra.md", "middle.md", "alpha.md", "nested.md")
 	choose("Group By Folder")
-	awaitSidebar(t, tt, func() bool { return a.files.index != nil })
-	if a.files.index[0].Name != "nested.md" {
-		t.Fatal("ungrouped file list did not sort across folder boundaries")
-	}
-	if _, ok := tt.Find("beta"); ok {
-		t.Fatal("folder heading in ungrouped list")
-	}
+	search("nested.md", "zebra.md", "middle.md", "alpha.md")
 	choose("Sort by Name")
-	awaitSidebar(t, tt, func() bool { return a.files.index != nil })
-	if a.files.index[0].Name != "alpha.md" {
-		t.Fatal("name sorting did not restore alphabetical order")
-	}
+	search("alpha.md", "middle.md", "nested.md", "zebra.md")
 	choose("Search")
 	checkSearch(t, tt, true)
 	tt.Type("ZE")

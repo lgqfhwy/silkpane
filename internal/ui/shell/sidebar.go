@@ -40,9 +40,6 @@ func (a *App) renderSidebar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH 
 			title, action, icon := "FILES", "Switch to Outline", iconOutline
 			if a.outlineOpen {
 				title, action, icon = "OUTLINE", "Switch to Files", iconTree
-				if a.flatFiles {
-					icon = iconList
-				}
 			}
 			ui.Text(c, title).SingleLine().FontSize(12).FontWeight(500).TextColor(pal.Text)
 			if !controls {
@@ -253,36 +250,20 @@ func (a *App) renderFiles(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 		wake := c.Services().Invalidate
 		rows := w.visible(wake)
 		listKey := "workspace-tree"
-		if a.flatFiles || query != "" {
-			listKey = "workspace-list"
+		if query != "" {
+			listKey = "workspace-search"
 			rows = w.filtered(wake)
 		}
 		if w.err != nil {
 			sidebarHint(c, pal, "Could not read folder")
-		}
-		if len(rows) == 0 && w.err == nil {
-			switch {
-			case query != "" && w.search == nil && len(docs) == 0:
-				sidebarHint(c, pal, "No matching files")
-			case query == "" && w.index != nil:
-				sidebarHint(c, pal, "Empty folder")
-			}
+		} else if query != "" && w.search == nil && len(rows) == 0 && len(docs) == 0 {
+			sidebarHint(c, pal, "No matching files")
 		}
 		ui.List(c.Key(listKey), nil, len(rows)).Label("Workspace files").FillWidth().Grow(1).PaddingBottom(footerHeight).
 			ItemKey(func(i int) any { return rows[i].Path }).Rows(func(row ui.ListRow) {
 			e := rows[row.Index]
-			if a.flatFiles && !w.order.mixed && query == "" {
-				dir := filepath.Dir(e.Path)
-				if row.Index == 0 || dir != filepath.Dir(rows[row.Index-1].Path) {
-					group, _ := filepath.Rel(a.workspaceRoot, dir)
-					if group == "." {
-						group = filepath.Base(dir)
-					}
-					sidebarHint(row.Context, pal, group)
-				}
-			}
 			depth := e.Depth
-			if query != "" || a.flatFiles {
+			if query != "" {
 				depth = 0
 			}
 			active := doc != nil && e.Path == doc.Path
@@ -512,26 +493,16 @@ func (a *App) renderWorkspaceFooter(c *ui.Context, pal theme.Palette) {
 		if a.workspaceRoot != "" {
 			name = filepath.Base(a.workspaceRoot)
 		}
-		// Balance the two trailing buttons and their outer margin to center the folder name.
+		// Balance the menu button and its outer margin to center the folder name.
 		folder := ui.ButtonBase(c.Key("folder")).Label(name).Grow(1).Width(0).Height(sidebarButtonSize).
-			MarginLeft(2*sidebarButtonSize + 1).Center().Clip().Cursor(ui.CursorPointer)
+			MarginLeft(sidebarButtonSize + 1).Center().Clip().Cursor(ui.CursorPointer)
 		folder.Children(func() { ui.Text(c, name).SingleLine().FontSize(12).TextColor(pal.TextMuted) })
-		more := sidebarButton(c.Key("more"), pal, "Workspace actions")
+		more := sidebarButton(c.Key("more"), pal, "Workspace actions").MarginRight(1)
 		more.Children(func() { sidebarIcon(c, iconMore, pal.TextMuted) })
 		if more.Clicked() {
 			a.folderMenuOpen = !a.folderMenuOpen
 		}
 		folder.PopoverMenuButton(a.workspaceMenu, ui.PopoverMenuButtonOptions{Open: &a.folderMenuOpen, At: ui.AnchorTopStart, Self: ui.AnchorBottomStart})
-		label, icon := "Switch to File List", iconList
-		if a.flatFiles {
-			label, icon = "Switch to File Tree", iconTree
-		}
-		view := sidebarButton(c.Key("file-view"), pal, label).MarginRight(1)
-		view.Children(func() { sidebarIcon(c, icon, pal.TextMuted) })
-		if view.Clicked() {
-			a.flatFiles = !a.flatFiles
-			a.outlineOpen = false
-		}
 	})
 }
 

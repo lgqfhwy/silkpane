@@ -32,7 +32,6 @@ type App struct {
 	sidebarWidth                    float32
 	searchOpen                      bool
 	outlineOpen                     bool
-	flatFiles                       bool
 	folderMenuOpen                  bool
 	titleMenuOpen, moreOpen         bool
 	accessoryDocID                  int
