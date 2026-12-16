@@ -211,8 +211,8 @@ func (w *workspaceTree) toggle(e *fsEntry) {
 	w.rows = nil
 }
 
-// File List and search share a complete index. Tree expansion stays lazy
-// and independent of the index. ReadDir does not follow directory symlinks.
+// Search indexes the whole workspace independently of the lazy tree.
+// ReadDir does not follow directory symlinks.
 func (o workspaceOrder) indexFiles(ctx context.Context, root string) dirResult {
 	result := dirResult{entries: make([]*fsEntry, 0)}
 	dirs := []string{root}
@@ -302,9 +302,6 @@ func (w *workspaceTree) filtered(wake func()) []*fsEntry {
 		w.cancelIndex = nil
 		w.matches = nil
 	default:
-	}
-	if w.query == "" {
-		return w.index
 	}
 	if w.matches == nil {
 		w.matches = []*fsEntry{}
