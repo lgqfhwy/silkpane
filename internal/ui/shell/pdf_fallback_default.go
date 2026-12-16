@@ -97,9 +97,12 @@ func (a *App) renderPDFBitmapCanvas(c *ui.Context, doc *TabDoc, pal theme.Palett
 				doc.PDFScroll.Y = y + within*float32(zoom/prev) + (offset - within)
 			}
 			doc.pageOffsets[i] = y
-			y += float32(sz.Height*zoom) + gap
+			y += float32(sz.Height * zoom)
+			if i+1 < nPages {
+				y += gap
+			}
 		}
-		doc.pdfHeight = y - gap + 28
+		doc.pdfHeight = y
 		doc.pdfLayoutZoom = zoom
 	}
 	width := max(a.paneWidth, float32(doc.pdfWidest*zoom))
