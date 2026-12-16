@@ -70,8 +70,9 @@ func TestFileRegressions(t *testing.T) {
 				t.Fatalf("unexpected outline: %+v", h)
 			}
 		}},
-		"pdf/fit-width.pdf": {KindPDF, checkFitWidth},
-		"pdf/top-edge.pdf":  {KindPDF, checkPDFTopEdge},
+		"pdf/fit-width.pdf":   {KindPDF, checkFitWidth},
+		"pdf/top-edge.pdf":    {KindPDF, checkPDFTopEdge},
+		"pdf/bottom-edge.pdf": {KindPDF, checkPDFBottomEdge},
 		"pdf/two-pages.pdf": {KindPDF, func(t *testing.T, d *TabDoc) {
 			if _, pages := d.pdfPages(); pages != 2 {
 				t.Fatalf("got %d PDF pages, want 2", pages)
@@ -189,7 +190,10 @@ func (tc fileCase) run(t *testing.T, path string) {
 	}
 }
 
-func checkPDFTopEdge(t *testing.T, d *TabDoc) {
+func checkPDFTopEdge(t *testing.T, d *TabDoc)    { checkPDFEdge(t, d, false) }
+func checkPDFBottomEdge(t *testing.T, d *TabDoc) { checkPDFEdge(t, d, true) }
+
+func checkPDFEdge(t *testing.T, d *TabDoc, bottom bool) {
 	if _, n := d.pdfPages(); n != 2 {
 		t.Fatalf("got %d pages", n)
 	}
@@ -207,20 +211,32 @@ func checkPDFTopEdge(t *testing.T, d *TabDoc) {
 	check := func() {
 		t.Helper()
 		tt.Frame()
-		if doc.pageOffsets[0] != 0 || doc.PDFScroll.Y != 0 {
+		if bottom {
+			end := doc.pageOffsets[1] + float32(410*doc.PDFZoom)
+			if delta := doc.pdfHeight - end; delta < -0.01 || delta > 0.01 {
+				t.Fatalf("canvas extends %g points past the last page", delta)
+			}
+			doc.PDFScroll.Y = doc.PDFScroll.MaxY
+			tt.Frame()
+		} else if doc.pageOffsets[0] != 0 || doc.PDFScroll.Y != 0 {
 			t.Fatalf("first page starts at %g, scroll offset %g", doc.pageOffsets[0], doc.PDFScroll.Y)
 		}
 		body, ok := tt.Find("Document area")
 		if !ok {
 			t.Fatal("missing document area")
 		}
-		// The two bands distinguish extra padding from a clipped first row.
+		// Both fixtures have an orange outer edge and a blue band just inside it.
 		awaitSidebar(t, tt, func() bool {
 			im := tt.Image()
 			scale := float32(im.Bounds().Dx()) / (body.X + body.W)
 			x, y := int((body.X+body.W/2)*scale), int(body.Y*scale)
+			step := int(12 * float32(doc.PDFZoom) * scale)
+			if bottom {
+				y = int((body.Y+body.H)*scale) - 1
+				step = -step
+			}
 			first := im.RGBAAt(x, y)
-			second := im.RGBAAt(x, y+int(12*float32(doc.PDFZoom)*scale))
+			second := im.RGBAAt(x, y+step)
 			return first.R > 180 && first.G < 110 && second.B > 75 && second.R < 50
 		})
 	}
@@ -230,9 +246,14 @@ func checkPDFTopEdge(t *testing.T, d *TabDoc) {
 	if doc.pageOffsets[1] <= float32(800*doc.PDFZoom) {
 		t.Fatal("lost the gap between pages")
 	}
-	a.navigate(doc, 1)
-	tt.Frame()
-	a.navigate(doc, 0)
+	if bottom {
+		tt.SetScale(2)
+		tt.Key(ui.Cmd, ui.Key0)
+	} else {
+		a.navigate(doc, 1)
+		tt.Frame()
+		a.navigate(doc, 0)
+	}
 	check()
 }
 
