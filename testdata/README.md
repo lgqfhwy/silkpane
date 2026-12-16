@@ -26,7 +26,7 @@ CGO_ENABLED=0 go test -count=1 -tags mygo_noinspector,mygo_nowebview,silkpane_na
 - Word, Excel and PowerPoint examples exercise adaptive formatting controls, table cells, formulas, delimited text and slide order. The XLSM file contains no VBA.
 - Markdown checks the outline and live preview, including moving into and out of fenced code, literal code in quotes, nested formatting and reference links. Code covers language selection and UTF-16 text.
 - Images exercise the preview decoder for PNG, JPEG, GIF, BMP, WebP and SVG.
-- PDF checks page count, rotation, width fitting, top alignment and zoom changes. The teal border on the full-width pages should touch both sides of the viewport. In top-edge.pdf the orange band should start at the first row, followed by blue, with space between the two pages. Windows lacks a PDF backend and Linux needs Poppler.
+- PDF checks page count, rotation, width fitting, edge alignment and zoom changes. The teal border on the full-width pages should touch both sides of the viewport. The orange band in top-edge.pdf should touch the first row when opened. In bottom-edge.pdf it should touch the last row when scrolled to the end. Both fixtures have blue just inside the orange band and space between pages. Windows lacks a PDF backend and Linux needs Poppler.
 - Video checks that an MP4 opens as a lazy, read-only preview. Native codec playback requires a separate playback check.
 
 The committed samples are synthetic. The minimal format.docx and fit-width.pdf fixtures were assembled directly from OOXML and PDF objects. The other Office files were created with python-docx, XlsxWriter and python-pptx, the PDF with ReportLab, and the bitmap and video patterns with FFmpeg. Running the suite does not require those tools.

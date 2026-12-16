@@ -35,6 +35,7 @@ func TestMain(m *testing.M) {
 func TestPDFKitWindow(t *testing.T) {
 	t.Run("fit-width", func(t *testing.T) { testPDFKitWindow(t, "fit-width.pdf", 640, 840) })
 	t.Run("top-edge", func(t *testing.T) { testPDFKitWindow(t, "top-edge.pdf", 612, 800) })
+	t.Run("bottom-edge", func(t *testing.T) { testPDFKitWindow(t, "bottom-edge.pdf", 612, 800) })
 }
 
 func testPDFKitWindow(t *testing.T, name string, widest, firstHeight float64) {
@@ -99,6 +100,21 @@ func testPDFKitWindow(t *testing.T, name string, widest, firstHeight float64) {
 				}
 			}
 			first := d.doc.Send(pdfSels[sPageAtIndex], uintptr(0))
+			last := d.doc.Send(pdfSels[sPageAtIndex], uintptr(d.pageCount-1))
+			checkBottom := func() {
+				settle()
+				bottom := objc.Send[pdfPoint](h.view, sel("convertPoint:fromPage:"), pdfPoint{}, last).Y
+				if objc.Send[bool](h.view, pdfSels[sIsFlipped]) {
+					bottom = pdfMsgRect(h.view, pdfSels[sBounds]).H - bottom
+				}
+				if math.Abs(bottom) > .5 {
+					t.Errorf("scale %g, last page ends %g points from the bottom", pdfMsgFloat(h.view, pdfSels[sScaleFactor]), bottom)
+				}
+			}
+			scrollTo := func(top float64) {
+				d.scrollTop = top
+				h.restorePosition()
+			}
 			for _, style := range []int{1, 0} {
 				scroll.Send(sel("setScrollerStyle:"), style)
 				settle()
@@ -112,7 +128,30 @@ func testPDFKitWindow(t *testing.T, name string, widest, firstHeight float64) {
 					if math.Abs(top) > .5 {
 						t.Errorf("width %g, first page starts %g points from the top", width, top)
 					}
+					if name == "bottom-edge.pdf" {
+						scrollTo(1e6)
+						checkBottom()
+						scrollTo(0)
+					}
 				}
+			}
+			if name == "bottom-edge.pdf" {
+				resize(1180)
+				scrollTo(1e6)
+				checkBottom()
+				h.detach()
+				h.attach(1, d, nil)
+				resize(1180)
+				checkBottom()
+				// A narrower fit shows more of the page vertically.
+				resize(910)
+				checkBottom()
+				h.zoomOp(ui.Key0)
+				scrollTo(1e6)
+				checkBottom()
+				h.zoomOp(ui.KeyEqual)
+				scrollTo(1e6)
+				checkBottom()
 			}
 			if name != "fit-width.pdf" {
 				return
@@ -120,14 +159,14 @@ func testPDFKitWindow(t *testing.T, name string, widest, firstHeight float64) {
 			d.scrollTop = 940
 			h.restorePosition()
 			resize(980)
-			h.recordPosition()
+			h.updatePosition(true)
 			if math.Abs(d.scrollTop-940) > 1 {
 				t.Errorf("lost reading position on resize: %g", d.scrollTop)
 			}
 			h.detach()
 			h.attach(1, d, nil)
 			resize(980)
-			h.recordPosition()
+			h.updatePosition(true)
 			if math.Abs(d.scrollTop-940) > 1 {
 				t.Errorf("lost position on reattach: %g", d.scrollTop)
 			}
@@ -155,7 +194,7 @@ func testPDFKitWindow(t *testing.T, name string, widest, firstHeight float64) {
 			h.zoomOp(ui.Key9)
 			h.goPage(1)
 			settle()
-			h.recordPosition()
+			h.updatePosition(true)
 			if !d.fitWidth || d.scrollTop < 800 {
 				t.Errorf("page jump: %g", d.scrollTop)
 			}

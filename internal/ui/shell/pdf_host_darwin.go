@@ -335,6 +335,8 @@ type pdfHost struct {
 	onUpdate           func()
 	openPalette        func()
 	attaching          bool
+	adjusting          bool
+	pageGap            float64
 	pageObs            objc.ID
 	scaleObs           objc.ID
 	clipObs, boundsObs objc.ID
@@ -396,8 +398,8 @@ func (h *pdfHost) ensure(onUpdate func()) bool {
 		margins := pdfMsgRect(v, objc.RegisterName("pageBreakMargins"))
 		// PDFKit rounds the document height separately from page origins.
 		// Fractional breaks can leave a visible strip above the first page.
-		margins = pdfRect{W: math.Round(margins.X + margins.W)}
-		v.Send(objc.RegisterName("setPageBreakMargins:"), margins)
+		h.pageGap = math.Round(margins.X + margins.W)
+		v.Send(objc.RegisterName("setPageBreakMargins:"), pdfRect{W: h.pageGap})
 		v.Send(pdfSels[sSetAcceptsDraggedFiles], false)
 		if aqua := objc.ID(objc.GetClass("NSAppearance")).Send(pdfSels[sAppearanceNamed], pdfNSString("NSAppearanceNameAqua")); aqua != 0 {
 			v.Send(pdfSels[sSetAppearance], aqua)
@@ -421,8 +423,8 @@ func (h *pdfHost) ensure(onUpdate func()) bool {
 			// PDFKit may reset its scroll origin between resizing and layout.
 			// Keep the last user scroll position until the new scale is applied.
 			h.boundsObs = addPDFObs(center, queue, pdfNSString("NSViewBoundsDidChangeNotification"), clip, func(objc.ID) {
-				if h.active != nil && h.active.fitWidth && !h.attaching && !h.needsFit {
-					h.recordPosition()
+				if h.active != nil && !h.adjusting {
+					h.updatePosition(h.active.fitWidth && !h.attaching && !h.needsFit)
 				}
 			})
 			h.clipObs = addPDFObs(center, queue, pdfNSString("NSViewFrameDidChangeNotification"), clip, func(objc.ID) {
@@ -691,7 +693,7 @@ func (h *pdfHost) attach(docID int, nd *nativePDFDoc, onUpdate func()) bool {
 
 		h.resetPanState()
 		if h.active != nil {
-			h.recordPosition()
+			h.updatePosition(true)
 			h.syncFromView()
 			h.removeFindObservers()
 			if h.active.doc != 0 {
@@ -730,7 +732,7 @@ func (h *pdfHost) detach() {
 		h.attaching = true
 		defer func() { h.attaching = false }()
 		h.resetPanState()
-		h.recordPosition()
+		h.updatePosition(true)
 		h.syncFromView()
 		h.removeFindObservers()
 		if h.active.doc != 0 {
@@ -751,7 +753,7 @@ func (h *pdfHost) zoomOp(key ui.Key) {
 	}
 	withPDFPool(func() {
 		if key == ui.Key9 && !h.active.fitWidth {
-			h.recordPosition()
+			h.updatePosition(true)
 		}
 		h.active.fitWidth = key == ui.Key9
 		switch key {
@@ -967,21 +969,35 @@ const supportsNativePDFHost = true
 
 // PDFKit lays out the document view after it is attached to the window.
 // Keep an offset from the top, independent of the NSView coordinate system.
-func (h *pdfHost) recordPosition() {
-	if !h.restoreAt.IsZero() {
-		return
-	}
+func (h *pdfHost) updatePosition(save bool) {
 	_, clip, doc := h.findScrollViews()
 	if clip == 0 || doc == 0 {
 		return
 	}
 	b := pdfMsgRect(clip, pdfSels[sBounds])
-	y := b.Y
-	if !objc.Send[bool](doc, pdfSels[sIsFlipped]) {
-		y = pdfMsgRect(doc, pdfSels[sFrame]).H - b.H - b.Y
+	travel := pdfMsgRect(doc, pdfSels[sFrame]).H - b.H
+	flipped := objc.Send[bool](doc, pdfSels[sIsFlipped])
+	top := b.Y
+	if !flipped {
+		top = travel - b.Y
 	}
-	h.active.scrollTop = max(0, y)
-	h.active.scrollLeft = max(0, b.X)
+	// PDFKit includes a trailing page break. Stop at the last sheet,
+	// keeping all calculations in document points at every zoom level.
+	if end := max(0, travel-h.pageGap); travel > 0 && top > end+.01 {
+		top = end
+		y := end
+		if !flipped {
+			y = travel - end
+		}
+		// Scrolling can synchronously deliver another bounds change.
+		h.adjusting = true
+		clip.Send(pdfSels[sScrollToPoint], pdfPoint{X: b.X, Y: y})
+		h.adjusting = false
+	}
+	if save && h.restoreAt.IsZero() {
+		h.active.scrollTop = max(0, top)
+		h.active.scrollLeft = max(0, b.X)
+	}
 }
 
 func (h *pdfHost) restorePosition() {
