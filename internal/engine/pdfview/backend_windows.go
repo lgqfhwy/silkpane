@@ -12,7 +12,7 @@ type fallbackPDFBackend struct {
 }
 
 func openPlatformBackend(path string) (Backend, error) {
-	return nil, fmt.Errorf("pdfview: native WinRT Windows.Data.Pdf bridge requires running on Windows 10/11 desktop (%s)", path)
+	return nil, fmt.Errorf("PDF viewing is unavailable on Windows in this preview (%s)", path)
 }
 
 func (b *fallbackPDFBackend) BackendName() string                     { return "OS PDF Backend" }

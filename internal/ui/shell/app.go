@@ -503,7 +503,7 @@ func (a *App) ExportActivePDF() {
 		if a.Win != nil {
 			a.Win.Update(func() {
 				a.statusNote = "Exported " + filepath.Base(out)
-				a.OpenPath(out) // Immediately preview the exported PDF in native 0-MB PDF viewer!
+				a.OpenPath(out) // Open the exported PDF in a new tab.
 			})
 		}
 	}()

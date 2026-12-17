@@ -1,7 +1,5 @@
-// Package pdfview implements a zero-CGO, 0-MB binary overhead PDF viewing engine
-// backed by host OS native PDF engines (macOS CoreGraphics/PDFKit via purego,
-// Windows WinRT Windows.Data.Pdf, Linux libpoppler-glib via purego) with an
-// async LRU GPU bitmap cache.
+// Package pdfview renders PDF pages with CoreGraphics on macOS or Poppler
+// on Linux and caches recent page bitmaps. Windows viewing is unavailable.
 package pdfview
 
 import (
@@ -51,7 +49,7 @@ type Document struct {
 	onReady   func()
 }
 
-// Open opens a PDF file using the host OS native PDF renderer (0 MB binary bloat).
+// Open opens a PDF file using the platform renderer.
 func Open(path string, onReady func()) (*Document, error) {
 	b, err := openPlatformBackend(path)
 	if err != nil {
@@ -109,7 +107,7 @@ func (d *Document) RenderSync(pageIdx int, scale float64) (*image.RGBA, error) {
 }
 
 // GetPageBitmap returns a cached GPU *ui.Bitmap immediately if ready; otherwise schedules
-// background rasterization without blocking the 120fps UI thread.
+// background rasterization without blocking the UI thread.
 func (d *Document) GetPageBitmap(pageIdx int, scale float64) *ui.Bitmap {
 	if d == nil || d.backend == nil || pageIdx < 0 || pageIdx >= d.PageCount() {
 		return nil

@@ -147,7 +147,7 @@ func openPlatformBackend(path string) (Backend, error) {
 	}, nil
 }
 
-func (b *darwinPDFBackend) BackendName() string { return "macOS CoreGraphics (0 MB)" }
+func (b *darwinPDFBackend) BackendName() string { return "macOS CoreGraphics" }
 
 func (b *darwinPDFBackend) PageCount() int { return b.pages }
 

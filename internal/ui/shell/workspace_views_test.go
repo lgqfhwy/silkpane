@@ -400,7 +400,7 @@ func TestFloatingOfficeFind(t *testing.T) {
 	}
 	canvas, _ := tt.Find("Slide canvas")
 	tt.Key(ui.Cmd, ui.KeyF)
-	tt.Type("pillars")
+	tt.Type("try these")
 	tt.Frame()
 	if after, _ := tt.Find("Slide canvas"); after != canvas || slides.SlideIdx != 1 || slides.SelShapeID == 0 || slides.Dirty {
 		t.Fatalf("slide %d, shape %d, canvas %+v", slides.SlideIdx, slides.SelShapeID, after)

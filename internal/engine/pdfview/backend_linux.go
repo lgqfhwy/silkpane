@@ -119,7 +119,7 @@ func openPlatformBackend(path string) (Backend, error) {
 	return &linuxPDFBackend{doc: doc, pages: n, sizes: sizes}, nil
 }
 
-func (b *linuxPDFBackend) BackendName() string { return "Linux Poppler (0 MB)" }
+func (b *linuxPDFBackend) BackendName() string { return "Linux Poppler" }
 func (b *linuxPDFBackend) PageCount() int      { return b.pages }
 func (b *linuxPDFBackend) IsLocked() bool      { return false }
 func (b *linuxPDFBackend) Unlock(string) bool  { return false }
