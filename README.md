@@ -6,6 +6,10 @@ Write Markdown and code. Check a spreadsheet, zoom in on a photo, or play a vide
 
 [Download a release](https://github.com/lgqfhwy/silkpane/releases) · [Try the sample files](test_file/Credits.md) · [Build from source](#build-from-source) · [简体中文](README.zh-CN.md)
 
+[![Silkpane opening Markdown, Word, Excel, PDF, Python, JSON, JPEG, PowerPoint and MP4 files from one folder on macOS](docs/media/silkpane-demo.gif)](docs/media/silkpane-demo.mp4?raw=true)
+
+**One folder, nine file types.** [Watch the 25-second demo on macOS (1080p MP4)](docs/media/silkpane-demo.mp4?raw=true) · [Media credits](docs/media/credits.md)
+
 ## Try the sample files
 
 Open [Showcase.pptx](test_file/Showcase.pptx), jump to slide 10 and click the play button over Lake Bled. Press Esc to return to the slide. The clip is embedded, so you can try this offline.
