@@ -1,0 +1,125 @@
+"""Package the six make cross executables and record exact release sizes."""
+
+import gzip
+import hashlib
+import io
+import json
+from pathlib import Path
+import plistlib
+import re
+import subprocess
+import sys
+import tarfile
+import zipfile
+
+
+LIMIT = 15_000_000
+PLATFORMS = {"darwin": "macOS", "windows": "Windows", "linux": "Linux"}
+
+
+def check_size(name, size):
+    if not 0 < size < LIMIT:
+        raise SystemExit(f"{name}: {size:,} bytes, expected 1 to {LIMIT - 1:,}")
+
+
+def notices(go):
+    def run(*args):
+        return subprocess.check_output([go, *args], text=True).strip()
+
+    version = run("env", "GOVERSION")
+    if version != "go1.27.5":
+        raise SystemExit(f"Release packaging requires go1.27.5, found {version}")
+    licenses = [(version, Path(run("env", "GOROOT")) / "LICENSE")]
+    modules = json.loads(run("mod", "edit", "-json"))["Require"]
+    for module in modules:
+        name = module["Path"]
+        root = Path(run("list", "-m", "-f", "{{.Dir}}", name))
+        if not root.is_absolute():
+            raise SystemExit(f"Missing module {name}. Run go mod download first.")
+        licenses.append((name + " " + module["Version"], root / "LICENSE"))
+        if name == "github.com/egoist/mygo":
+            licenses.append(("Ebitengine shader compiler, modified by MyGo",
+                             root / "internal/shader/LICENSE"))
+    return "\n\n".join(f"{name}\n\n{path.read_text().strip()}\n"
+                       for name, path in licenses).encode()
+
+
+def app_info(version):
+    return plistlib.dumps({
+        "CFBundleIdentifier": "com.lgqfhwy.silkpane",
+        "CFBundleExecutable": "Silkpane",
+        "CFBundleName": "Silkpane",
+        "CFBundlePackageType": "APPL",
+        "CFBundleShortVersionString": version,
+        "CFBundleVersion": version,
+        "NSHighResolutionCapable": True,
+        "CFBundleDocumentTypes": [{
+            "CFBundleTypeName": "Local files",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": ["public.data", "public.folder"],
+        }],
+    })
+
+
+def archive(path, files):
+    # Use fixed timestamps and permissions. Never include host paths or owners.
+    if path.suffix == ".gz":
+        with gzip.GzipFile(path, "wb", mtime=0) as stream:
+            with tarfile.open(mode="w", fileobj=stream) as tar:
+                for name, data, mode in files:
+                    entry = tarfile.TarInfo(name)
+                    entry.mode = mode
+                    entry.size = len(data)
+                    tar.addfile(entry, io.BytesIO(data))
+    else:
+        with zipfile.ZipFile(path, "w") as z:
+            for name, data, mode in files:
+                entry = zipfile.ZipInfo(name)
+                entry.create_system = 3
+                entry.external_attr = (0o100000 | mode) << 16
+                z.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
+
+
+def main(go):
+    version = Path("VERSION").read_text().strip()
+    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):
+        raise SystemExit("VERSION must contain a numeric major.minor.patch version")
+    heading, _, notes = Path("CHANGELOG.md").read_text().partition("\n## ")[2].partition("\n")
+    notes = notes.split("\n## ")[0].strip()
+    if heading != version or not notes:
+        raise SystemExit("The first CHANGELOG.md entry must match VERSION")
+    output = Path("dist") / f"v{version}"
+    output.mkdir(parents=True, exist_ok=True)
+    docs = [("LICENSE", Path("LICENSE").read_bytes(), 0o644),
+            ("THIRD_PARTY_NOTICES.txt", notices(go), 0o644)]
+    checksums = []
+    rows = ["| Package | Executable (bytes) | Download (bytes) |", "| --- | ---: | ---: |"]
+    for system, label in PLATFORMS.items():
+        for arch, cpu in [("amd64", "x64"), ("arm64", "arm64")]:
+            ext = ".exe" if system == "windows" else ""
+            src = Path("dist") / f"silkpane-{system}-{arch}{ext}"
+            size = src.stat().st_size
+            check_size(src, size)
+            binary = src.read_bytes()
+            if system == "darwin":
+                files = [("Silkpane.app/Contents/MacOS/Silkpane", binary, 0o755),
+                         ("Silkpane.app/Contents/Info.plist", app_info(version), 0o644)]
+            else:
+                files = [("Silkpane.exe" if ext else "silkpane", binary, 0o755)]
+            suffix = "tar.gz" if system == "linux" else "zip"
+            target = output / f"Silkpane-v{version}-{label}-{cpu}.{suffix}"
+            archive(target, files + docs)
+            packed = target.stat().st_size
+            check_size(target, packed)
+            digest = hashlib.sha256(target.read_bytes()).hexdigest()
+            checksums.append(f"{digest}  {target.name}\n")
+            rows.append(f"| {target.name} | {size:,} | {packed:,} |")
+    table = "\n".join(rows)
+    (output / "SHA256SUMS").write_text("".join(checksums))
+    (output / "notes.md").write_text(f"{notes}\n\n{table}\n\nBoth limits are 15,000,000 bytes per file, exclusive.\n")
+    print(table)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

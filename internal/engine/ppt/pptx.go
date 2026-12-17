@@ -496,18 +496,18 @@ func NewSampleDeck() *Deck {
 		Shapes: []*Shape{
 			{ID: d.allocID(), Kind: ShapeRoundRect, X: 72, Y: 96, W: 148, H: 36, HasFill: true, FillRGB: [3]uint8{235, 243, 255}, Text: "PURE GO · GPU", FontSize: 13, Bold: true, TextRGB: [3]uint8{37, 99, 235}},
 			{ID: d.allocID(), Kind: ShapeText, X: 72, Y: 156, W: 800, H: 110, Text: "Silkpane Presentation", FontSize: 48, Bold: true, TextRGB: [3]uint8{17, 24, 39}},
-			{ID: d.allocID(), Kind: ShapeText, X: 72, Y: 274, W: 720, H: 80, Text: "Fastest, cleanest, single-binary cross-platform office suite powered by egoist/mygo.", FontSize: 21, TextRGB: [3]uint8{100, 116, 139}},
+			{ID: d.allocID(), Kind: ShapeText, X: 72, Y: 274, W: 720, H: 80, Text: "Write a draft, check a spreadsheet and present your slides in one window.", FontSize: 21, TextRGB: [3]uint8{100, 116, 139}},
 			{ID: d.allocID(), Kind: ShapeLine, X: 72, Y: 400, W: 220, H: 3, HasStroke: true, StrokeRGB: [3]uint8{37, 99, 235}},
 		},
 	}
-	// Slide 2: Architecture Pillars
+	// Slide 2: Editing controls
 	s2 := &Slide{
 		BgRGB: [3]uint8{255, 255, 255},
 		Shapes: []*Shape{
-			{ID: d.allocID(), Kind: ShapeText, X: 68, Y: 52, W: 820, H: 60, Text: "Three Pillars of Engineering", FontSize: 34, Bold: true, TextRGB: [3]uint8{17, 24, 39}},
-			{ID: d.allocID(), Kind: ShapeRoundRect, X: 68, Y: 150, W: 256, H: 290, HasFill: true, FillRGB: [3]uint8{248, 250, 252}, HasStroke: true, StrokeRGB: [3]uint8{226, 232, 240}, Text: "⚡ Ultra Fast\n\n< 80 ms cold boot\n120 fps Metal/D3D11\n0.0% idle CPU", FontSize: 18, TextRGB: [3]uint8{30, 41, 59}},
-			{ID: d.allocID(), Kind: ShapeRoundRect, X: 352, Y: 150, W: 256, H: 290, HasFill: true, FillRGB: [3]uint8{248, 250, 252}, HasStroke: true, StrokeRGB: [3]uint8{226, 232, 240}, Text: "🪶 Minimal Binary\n\nPure Go CGO=0\nZero Chromium bloat\n0 MB OS PDF engine", FontSize: 18, TextRGB: [3]uint8{30, 41, 59}},
-			{ID: d.allocID(), Kind: ShapeRoundRect, X: 636, Y: 150, W: 256, H: 290, HasFill: true, FillRGB: [3]uint8{248, 250, 252}, HasStroke: true, StrokeRGB: [3]uint8{226, 232, 240}, Text: "✨ Typora Calm\n\nZero Ribbon noise\nMarkdown reading view\n8 native file formats", FontSize: 18, TextRGB: [3]uint8{30, 41, 59}},
+			{ID: d.allocID(), Kind: ShapeText, X: 68, Y: 52, W: 820, H: 60, Text: "Try these slide controls", FontSize: 34, Bold: true, TextRGB: [3]uint8{17, 24, 39}},
+			{ID: d.allocID(), Kind: ShapeRoundRect, X: 68, Y: 150, W: 256, H: 290, HasFill: true, FillRGB: [3]uint8{248, 250, 252}, HasStroke: true, StrokeRGB: [3]uint8{226, 232, 240}, Text: "Edit text\n\nDouble-click a title\nto start typing.", FontSize: 18, TextRGB: [3]uint8{30, 41, 59}},
+			{ID: d.allocID(), Kind: ShapeRoundRect, X: 352, Y: 150, W: 256, H: 290, HasFill: true, FillRGB: [3]uint8{248, 250, 252}, HasStroke: true, StrokeRGB: [3]uint8{226, 232, 240}, Text: "Format a range\n\nSelect a few words\nand choose Format.", FontSize: 18, TextRGB: [3]uint8{30, 41, 59}},
+			{ID: d.allocID(), Kind: ShapeRoundRect, X: 636, Y: 150, W: 256, H: 290, HasFill: true, FillRGB: [3]uint8{248, 250, 252}, HasStroke: true, StrokeRGB: [3]uint8{226, 232, 240}, Text: "Finish editing\n\nChoose Done or click\noutside the text box.", FontSize: 18, TextRGB: [3]uint8{30, 41, 59}},
 		},
 	}
 	d.Slides = []*Slide{s1, s2}

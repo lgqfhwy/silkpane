@@ -33,7 +33,7 @@ $(ENV_$(1)_$(2)) GOOS=$(1) GOARCH=$(2) CGO_ENABLED=0 GOTOOLCHAIN=auto $(GO) buil
 @test "$$(wc -c < $(3))" -lt 15000000 || { echo "$(3) exceeds the 15 MB release budget"; exit 1; }
 endef
 
-.PHONY: build run test bench vet cross clean
+.PHONY: build run test bench vet cross package clean
 
 build:
 	$(call release,$(TARGET_OS),$(TARGET_ARCH),./silkpane)
@@ -60,6 +60,9 @@ cross:
 	$(call release,windows,amd64,dist/silkpane-windows-amd64.exe)
 	$(call release,windows,arm64,dist/silkpane-windows-arm64.exe)
 	@ls -lh dist/
+
+package: cross
+	python3 scripts/package-release.py "$(GO)"
 
 clean:
 	rm -rf ./silkpane dist/
