@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"log"
 	"os"
 
@@ -12,6 +13,9 @@ import (
 )
 
 const appName = "Silkpane"
+
+//go:embed icon.png
+var appIcon []byte
 
 func main() {
 	mygo.App.SetName(appName)
@@ -32,6 +36,7 @@ func main() {
 			TitleBarStyle: mygo.TitleBarHidden,
 			Content:       ui.View(app.View),
 		})
+		_ = app.Win.SetIcon(appIcon)
 
 		app.Win.OnClosed(app.CloseVideos)
 		app.Win.OnLeaveFullScreen(app.ExitVideoFullScreen)

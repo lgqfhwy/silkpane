@@ -5,7 +5,7 @@ Release packages come from the commit that changes [VERSION](../VERSION) on main
 ## Before merging
 
 1. Start a separate branch from the latest main. Set VERSION to a new numeric version such as `0.1.2`. Add a matching first section to [CHANGELOG.md](../CHANGELOG.md) with an English summary, requirements and known limitations.
-2. Use Go 1.27.5, Make and Python 3.9 or later on macOS. Linux supports `make cross` for raw executables. Creating release packages requires the macOS tools `codesign` and `ditto`. Run `go mod download` and `make package`. Check the size table and inspect the six archives under `dist/v<VERSION>/`. The same Makefile options apply on the runner. The version directory also contains SHA256SUMS and the draft text in notes.md.
+2. Use Go 1.27.5, Make and Python 3.9 or later on macOS. Linux supports `make cross` for raw executables. Creating release packages requires the macOS tools `codesign`, `ditto`, `iconutil` and `sips`. Run `go mod download` and `make package`. Check the size table and inspect the six archives under `dist/v<VERSION>/`. The same Makefile options apply on the runner. The version directory also contains SHA256SUMS and the draft text in notes.md.
 3. Run `make test` locally after the final edit. Resolve failures before opening the release PR against main. Merge only through that PR.
 
 ## After merging
