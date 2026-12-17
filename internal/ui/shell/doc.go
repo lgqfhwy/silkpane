@@ -637,24 +637,23 @@ func (d *TabDoc) ExportPDF(outPath string) error {
 func sampleMarkdown() string {
 	return `# Silkpane
 
-> The fastest, cleanest, zero-bloat cross-platform office suite — built in pure Go on **egoist/mygo**.
+> A tiny text editor for the rest of your folder.
 
-## Typora-Style Seamless Writing
+## Try live preview
 
-Move your cursor into formatted text or a code block to edit its Markdown. Move out to see the preview again.
+Move into **bold text** to see the Markdown markers. Move away to see the formatted result. Use the pencil in the title bar to edit and the book to return to reading.
 
-- [x] Native Metal / Direct3D 11 / Vulkan **120 fps** GPU rendering
-- [x] Read office documents and browse source code in **37 languages**
-- [x] **0 MB** OS-native PDF viewing (CoreGraphics / WinRT / Poppler)
-- [ ] Use the pencil to edit and the book to return to reading
+## Explore a folder
 
-## Benchmark Comparison
+- [ ] Open a note and follow its outline
+- [ ] Zoom in on a photograph
+- [ ] Play a local video in a new tab
 
-| Engine | Cold Start | Idle CPU | Binary Size |
-| --- | --- | --- | --- |
-| Silkpane (MyGo Native) | < 80 ms | 0.0% | < 15 MB |
-| Electron Office Suites | 3.0–5.0 s | 2–8% | 300+ MB |
-| Legacy C++ Suites | 1.5–4.0 s | 1–5% | 1+ GB |
+| File | Try this |
+| --- | --- |
+| Spreadsheet | Edit a cell |
+| Presentation | Double-click a title |
+| Source code | Jump to a line |
 
 ## Keyboard Shortcuts
 
