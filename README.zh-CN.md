@@ -6,6 +6,10 @@
 
 你可以在同一个窗口里写 Markdown、查代码、改表格、放大照片，还能播放幻灯片里的视频。
 
+[![在 macOS 上用 Silkpane 从同一文件夹依次打开 Markdown、Word、Excel、PDF、Python、JSON、JPEG、PowerPoint 和 MP4 文件](docs/media/silkpane-demo.gif)](docs/media/silkpane-demo.mp4?raw=true)
+
+**一个文件夹，九种文件格式。** [观看 25 秒 macOS 演示（1080p MP4）](docs/media/silkpane-demo.mp4?raw=true) · [素材署名](docs/media/credits.md)
+
 ## 试用示例文件
 
 打开 [Showcase.pptx](test_file/Showcase.pptx) 第 10 页，点击湖面上的播放按钮即可离线观看内嵌航拍片段，按 Esc 返回幻灯片。
