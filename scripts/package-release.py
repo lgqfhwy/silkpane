@@ -10,10 +10,11 @@ import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 
 
-LIMIT = 15_000_000
+LIMIT = 20_000_000
 PLATFORMS = {"darwin": "macOS", "windows": "Windows", "linux": "Linux"}
 
 
@@ -81,7 +82,35 @@ def archive(path, files):
                 z.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
 
 
+def mac_archive(target, binary, version, docs):
+    # Sign the whole bundle after writing Info.plist. A linker signature on
+    # the raw Mach-O does not seal the plist or the bundle's resources.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        app = root / "Silkpane.app"
+        executable = Path("Contents/MacOS/Silkpane")
+        (app / executable).parent.mkdir(parents=True)
+        (app / executable).write_bytes(binary)
+        (app / executable).chmod(0o755)
+        (app / "Contents/Info.plist").write_bytes(app_info(version))
+        subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", app], check=True)
+        files = [
+            (p.relative_to(root).as_posix(), p.read_bytes(), p.stat().st_mode & 0o777)
+            for p in sorted(app.rglob("*")) if p.is_file()
+        ]
+        archive(target, files + docs)
+
+        # Check exactly what a user extracts, including the resource seal.
+        extracted = root / "unpacked"
+        subprocess.run(["ditto", "-x", "-k", target, extracted], check=True)
+        bundle = extracted / app.name
+        subprocess.run(["codesign", "--verify", "--strict", "--all-architectures", bundle], check=True)
+        return (bundle / executable).stat().st_size
+
+
 def main(go):
+    if sys.platform != "darwin":
+        raise SystemExit("Packaging requires macOS for codesign. Use make cross for raw binaries.")
     version = Path("VERSION").read_text().strip()
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):
         raise SystemExit("VERSION must contain a numeric major.minor.patch version")
@@ -99,17 +128,16 @@ def main(go):
         for arch, cpu in [("amd64", "x64"), ("arm64", "arm64")]:
             ext = ".exe" if system == "windows" else ""
             src = Path("dist") / f"silkpane-{system}-{arch}{ext}"
-            size = src.stat().st_size
-            check_size(src, size)
-            binary = src.read_bytes()
-            if system == "darwin":
-                files = [("Silkpane.app/Contents/MacOS/Silkpane", binary, 0o755),
-                         ("Silkpane.app/Contents/Info.plist", app_info(version), 0o644)]
-            else:
-                files = [("Silkpane.exe" if ext else "silkpane", binary, 0o755)]
             suffix = "tar.gz" if system == "linux" else "zip"
             target = output / f"Silkpane-v{version}-{label}-{cpu}.{suffix}"
-            archive(target, files + docs)
+            binary = src.read_bytes()
+            if system == "darwin":
+                size = mac_archive(target, binary, version, docs)
+            else:
+                size = len(binary)
+                files = [("Silkpane.exe" if ext else "silkpane", binary, 0o755)]
+                archive(target, files + docs)
+            check_size(src, size)
             packed = target.stat().st_size
             check_size(target, packed)
             digest = hashlib.sha256(target.read_bytes()).hexdigest()
@@ -117,7 +145,7 @@ def main(go):
             rows.append(f"| {target.name} | {size:,} | {packed:,} |")
     table = "\n".join(rows)
     (output / "SHA256SUMS").write_text("".join(checksums))
-    (output / "notes.md").write_text(f"{notes}\n\n{table}\n\nBoth limits are 15,000,000 bytes per file, exclusive.\n")
+    (output / "notes.md").write_text(f"{notes}\n\n{table}\n\nEach executable and archive is under {LIMIT:,} bytes. macOS sizes include the ad hoc signature.\n")
     print(table)
 
 

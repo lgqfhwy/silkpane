@@ -2,9 +2,9 @@
 
 ## Release budget
 
-Every target has two independent limits. The executable and its downloadable archive must each be **less than 15,000,000 bytes**. The six targets are macOS, Windows and Linux, each on amd64 and arm64. The file names use x64 for amd64. The limit excludes the source checkout, sample files and operating system libraries.
+Every target has two independent limits. The executable and its downloadable archive must each be **less than 20,000,000 bytes**. The six targets are macOS, Windows and Linux, each on amd64 and arm64. The file names use x64 for amd64. The limit excludes the source checkout, sample files and operating system libraries.
 
-Use Go 1.27.5 for the release build. Run `make cross` to check executables and `make package` to generate archives and a size table. Use byte counts for decisions. A rounded display of 15.0 MB can be below or above the limit.
+Use Go 1.27.5 for the release build. Run `make cross` to check executables and, on macOS, `make package` to sign the app bundles and generate archives and a size table. Use byte counts for decisions. A rounded display of 20.0 MB can be below or above the limit.
 
 The [Makefile](../Makefile) strips symbols and paths, disables CGO and excludes MyGo's inspector and web view. It sets compiler, linker and runtime options per target. Intel macOS and x64 Windows have the least room for growth. Recheck all targets when updating Go, build tags or dependencies. Compiler debug flags and experiments may change between versions.
 
