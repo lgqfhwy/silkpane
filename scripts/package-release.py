@@ -49,6 +49,7 @@ def app_info(version):
     return plistlib.dumps({
         "CFBundleIdentifier": "com.lgqfhwy.silkpane",
         "CFBundleExecutable": "Silkpane",
+        "CFBundleIconFile": "Silkpane",
         "CFBundleName": "Silkpane",
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": version,
@@ -82,9 +83,28 @@ def archive(path, files):
                 z.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
 
 
-def mac_archive(target, binary, version, docs):
-    # Sign the whole bundle after writing Info.plist. A linker signature on
-    # the raw Mach-O does not seal the plist or the bundle's resources.
+def build_icns(root):
+    src = Path("assets/icon-1024.png")
+    iconset = root / "Silkpane.iconset"
+    iconset.mkdir()
+    for size in (16, 32, 128, 256, 512):
+        for scale in (1, 2):
+            px = size * scale
+            suffix = "" if scale == 1 else "@2x"
+            out = iconset / f"icon_{size}x{size}{suffix}.png"
+            subprocess.run(
+                ["sips", "-z", str(px), str(px), str(src), "--out", str(out)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+            )
+    icns = root / "Silkpane.icns"
+    subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(icns)], check=True)
+    return icns.read_bytes()
+
+
+def mac_archive(target, binary, version, docs, icns):
+    # Sign the whole bundle after writing Info.plist and bundle resources.
+    # A linker signature on the raw Mach-O does not seal them.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         app = root / "Silkpane.app"
@@ -92,6 +112,8 @@ def mac_archive(target, binary, version, docs):
         (app / executable).parent.mkdir(parents=True)
         (app / executable).write_bytes(binary)
         (app / executable).chmod(0o755)
+        (app / "Contents/Resources").mkdir(parents=True)
+        (app / "Contents/Resources/Silkpane.icns").write_bytes(icns)
         (app / "Contents/Info.plist").write_bytes(app_info(version))
         subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", app], check=True)
         files = [
@@ -122,6 +144,8 @@ def main(go):
     output.mkdir(parents=True, exist_ok=True)
     docs = [("LICENSE", Path("LICENSE").read_bytes(), 0o644),
             ("THIRD_PARTY_NOTICES.txt", notices(go), 0o644)]
+    with tempfile.TemporaryDirectory() as tmp:
+        icns = build_icns(Path(tmp))
     checksums = []
     rows = ["| Package | Executable (bytes) | Download (bytes) |", "| --- | ---: | ---: |"]
     for system, label in PLATFORMS.items():
@@ -132,7 +156,7 @@ def main(go):
             target = output / f"Silkpane-v{version}-{label}-{cpu}.{suffix}"
             binary = src.read_bytes()
             if system == "darwin":
-                size = mac_archive(target, binary, version, docs)
+                size = mac_archive(target, binary, version, docs, icns)
             else:
                 size = len(binary)
                 files = [("Silkpane.exe" if ext else "silkpane", binary, 0o755)]

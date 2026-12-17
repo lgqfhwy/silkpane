@@ -2,6 +2,8 @@ module github.com/lgqfhwy/silkpane
 
 go 1.27.3
 
+toolchain go1.27.5
+
 require (
 	github.com/ebitengine/purego v0.11.1
 	github.com/egoist/mygo v0.11.1

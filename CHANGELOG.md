@@ -1,5 +1,27 @@
 # Release notes
 
+## 0.1.2
+
+Public preview of Silkpane for macOS, Windows and Linux on x64 and arm64 — a pure-Go desktop text editor under 20 MB with no Electron or WebView.
+
+### What's new in 0.1.2
+
+- Added a custom Silkpane app icon for macOS app bundles (`Silkpane.icns`) and native Windows/Linux windows.
+- Pinned the Go toolchain (`go1.27.5`) in `go.mod` for reproducible source builds and refreshed the English and Chinese READMEs.
+
+### Preview capabilities & limits
+
+- Read Markdown, edit with live preview, follow an outline and browse source files in the same folder.
+- Work with DOCX, XLSX, XLSM (no macros), CSV, TSV and PPTX files. Try complex Office files on copies.
+- View PDFs on macOS and Linux (Linux requires Poppler GLib and Cairo; Windows PDF viewing is unavailable in this preview).
+- Browse PNG, JPEG, BMP, static WebP, GIF (first frame) and basic SVG images, play local video and preview clips embedded in presentations.
+
+### Signing & verification
+
+macOS bundles for both Apple silicon (`arm64`) and Intel (`x64`) carry an ad hoc signature verified after ZIP extraction. It checks integrity but does not identify the developer or provide Apple notarization; Gatekeeper may block the first launch — see the [macOS installation guide](https://github.com/lgqfhwy/silkpane#first-launch-on-macos) before opening. Windows executables remain unsigned. Video playback depends on system codecs (AVFoundation, Media Foundation or GStreamer 1.x).
+
+Verify your archive against **SHA256SUMS** before extracting it.
+
 ## 0.1.1
 
 This preview fixes macOS bundle signatures for both Apple silicon (arm64) and Intel (x64). The packaging process now signs each complete app and verifies it after extracting the final ZIP.

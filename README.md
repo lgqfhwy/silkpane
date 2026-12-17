@@ -4,7 +4,9 @@
 
 Write Markdown and code. Check a spreadsheet, zoom in on a photo, or play a video from a PowerPoint slide without leaving the window.
 
-[Download a release](https://github.com/lgqfhwy/silkpane/releases) · [Try the sample files](test_file/Credits.md) · [Build from source](#build-from-source) · [简体中文](README.zh-CN.md)
+Built in pure Go (`CGO_ENABLED=0`) with [MyGo](https://github.com/egoist/mygo) — no Electron, no WebView. One ~14–15 MB native executable (~6 MB download) for macOS, Windows and Linux.
+
+[Download a release](https://github.com/lgqfhwy/silkpane/releases) · [Try the sample files](#try-the-sample-files) · [Build from source](#build-from-source) · [简体中文](README.zh-CN.md)
 
 [![Silkpane opening Markdown, Word, Excel, PDF, Python, JSON, JPEG, PowerPoint and MP4 files from one folder on macOS](docs/media/silkpane-demo.gif)](docs/media/silkpane-demo.mp4?raw=true)
 
@@ -12,15 +14,17 @@ Write Markdown and code. Check a spreadsheet, zoom in on a photo, or play a vide
 
 ## Try the sample files
 
-Open [Showcase.pptx](test_file/Showcase.pptx), jump to slide 10 and click the play button over Lake Bled. Press Esc to return to the slide. The clip is embedded, so you can try this offline.
+The sample workspace lives in [`test_file/`](test_file/) inside this repository (not bundled in the release downloads).
 
-For another example, open [Studio.xlsx](test_file/Studio.xlsx). On the **Cut** sheet, change E5 from 4 to 3. The sequence gains a second. Undo the edit to restore the original cut.
+- Open [Showcase.pptx](test_file/Showcase.pptx), jump to slide 10 and click the play button over Lake Bled. Press Esc to return to the slide. The clip is embedded, so it works offline right away.
+- Open [Studio.xlsx](test_file/Studio.xlsx). On the **Cut** sheet, change E5 from 4 to 3 — the sequence gains a second. Undo the edit to restore the original cut.
+- To view the full-resolution photographs and clips referenced in [Silkpane.md](test_file/Silkpane.md), run `python3 scripts/fetch-showcase-media.py` from the repository root (see [Daylight credits](test_file/Credits.md)).
 
 ## What you can open
 
 | Files | What you can do |
 | --- | --- |
-| Markdown | Read, edit with live preview, switch to source, follow an outline and play local media. |
+| Markdown | Read, follow an outline, edit with live preview, switch to source and play local media. Existing files open in reading view — hover over the title bar and click the pencil to edit, or the book to return. |
 | Text, code, logs, JSON and HTML | Highlight syntax, find and replace, jump to a line and change language mode. Files of 10 MiB or more open read-only. |
 | Word (.docx) | Edit text and tables, format selections and export to PDF. |
 | Excel (.xlsx, .xlsm), CSV and TSV | Edit cells, work across sheets and recalculate supported formulas. Silkpane does not run macros. |
@@ -55,14 +59,18 @@ If the checksum differs or macOS reports damage or malware, stop and do not open
 
 ## Build from source
 
-Use Go 1.27.5 and Make on macOS or Linux. Release builds use Go compiler options specific to that toolchain.
+Use Go 1.27.5 (`toolchain` is pinned in [go.mod](go.mod)) and Make on macOS or Linux for compact release builds:
 
 ```sh
 make build
 ./silkpane README.md
 ```
 
-Run `make test` locally after changes. See the [regression guide](testdata/README.md), [architecture](docs/02-architecture-and-design.md), [performance notes](docs/03-performance-roadmap-and-risks.md) and [release guide](docs/releases.md).
+For a quick local build without release size flags, `go build ./cmd/silkpane` also works. Run `make test` locally after changes. See the [regression guide](testdata/README.md), [architecture](docs/02-architecture-and-design.md), [performance notes](docs/03-performance-roadmap-and-risks.md) and [release guide](docs/releases.md).
+
+## Feedback and bug reports
+
+Found a file that renders or saves unexpectedly? [Open an issue](https://github.com/lgqfhwy/silkpane/issues) with your OS, architecture and a small synthetic or sanitized sample. **Never attach original private documents** — see the [regression fixture guide](testdata/README.md) for how samples are reduced and tested.
 
 ## License and credits
 

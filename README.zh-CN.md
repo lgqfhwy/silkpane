@@ -1,10 +1,12 @@
 # Silkpane
 
-[English](README.md) · [下载发行包](https://github.com/lgqfhwy/silkpane/releases) · [示例文件与署名](test_file/Credits.md)
-
 **一款小于 20 MB 的文本编辑器，也能打开同一文件夹里的文档、图片和视频。**
 
 你可以在同一个窗口里写 Markdown、查代码、改表格、放大照片，还能播放幻灯片里的视频。
+
+纯 Go（`CGO_ENABLED=0`）与 [MyGo](https://github.com/egoist/mygo) 构建——无 Electron、无 WebView，单个约 14–15 MB 的原生可执行文件（压缩包约 6 MB），支持 macOS、Windows 和 Linux。
+
+[English](README.md) · [下载发行包](https://github.com/lgqfhwy/silkpane/releases) · [试用示例文件](#试用示例文件) · [从源码编译](#从源码编译)
 
 [![在 macOS 上用 Silkpane 从同一文件夹依次打开 Markdown、Word、Excel、PDF、Python、JSON、JPEG、PowerPoint 和 MP4 文件](docs/media/silkpane-demo.gif)](docs/media/silkpane-demo.mp4?raw=true)
 
@@ -12,26 +14,30 @@
 
 ## 试用示例文件
 
-打开 [Showcase.pptx](test_file/Showcase.pptx) 第 10 页，点击湖面上的播放按钮即可离线观看内嵌航拍片段，按 Esc 返回幻灯片。
+示例文件夹位于本仓库的 [`test_file/`](test_file/) 目录中（不包含在发行压缩包内）：
 
-打开 [Studio.xlsx](test_file/Studio.xlsx)，在 Cut 工作表中把 E5 从 4 改成 3，观察总时长增加一秒，再撤销修改。
+- 打开 [Showcase.pptx](test_file/Showcase.pptx) 第 10 页，点击湖面上的播放按钮即可离线观看内嵌航拍片段，按 Esc 返回幻灯片。
+- 打开 [Studio.xlsx](test_file/Studio.xlsx)，在 **Cut** 工作表中把 E5 从 4 改成 3，观察总时长增加一秒，再撤销修改。
+- 如需查看 [Silkpane.md](test_file/Silkpane.md) 中引用的高清原图和视频片段，可在仓库根目录执行 `python3 scripts/fetch-showcase-media.py`（详见[素材说明与署名](test_file/Credits.md)）。
 
 ## 支持的文件
 
-- **Markdown** 支持阅读、大纲、实时预览、源码编辑和本地媒体。把鼠标移到标题栏，点击铅笔进入编辑，点击书本返回阅读。
+- **Markdown** 支持阅读、大纲、实时预览、源码编辑和本地媒体。已有文件默认以阅读模式打开——把鼠标移到标题栏，点击铅笔进入编辑，点击书本返回阅读。
 - **文本与代码** 支持语法高亮、查找替换、跳行和语言切换。达到 10 MiB 的文件以只读方式打开。
 - **Office 文档** 支持编辑 DOCX、XLSX、PPTX、CSV、TSV，还能打开 XLSM，不执行宏。部分高级格式和公式支持有限，建议先用副本试用。
 - **PDF** 支持在 macOS 和 Linux 阅读与缩放。Windows 预览版暂不支持 PDF 阅读。
 - **图片** 支持 PNG、JPEG、BMP、静态 WebP、GIF 首帧和基础 SVG，支持缩放、平移和 SVG 源码编辑。
 - **视频** 支持本地播放、快进、变速和全屏，实际格式取决于系统解码器。
 
+更多快捷键、操作方式与格式限制见[格式指南](docs/01-research-report.md)。
+
 ## 安装与编译
 
-Apple 芯片和 64 位 Arm 设备选 arm64，Intel 或 AMD 设备选 x64。下载后对照 SHA256SUMS 验证文件。每个可执行文件和每个压缩包都小于 20,000,000 字节。
+Apple 芯片和 64 位 Arm 设备选 arm64，Intel 或 AMD 设备选 x64。下载后对照 **SHA256SUMS** 验证文件。每个可执行文件和每个压缩包都小于 20,000,000 字节。
 
-- macOS 解压后将 Silkpane.app 移至应用程序目录。首次打开时请参考下方说明。
-- Windows 解压后运行 Silkpane.exe。程序未签名，系统可能提示风险。视频播放依赖 Media Foundation。
-- Linux 解压后运行 `./silkpane`。PDF 依赖 Poppler GLib 和 Cairo，视频依赖 GStreamer 1.x 及解码插件。
+- **macOS**：解压后将 Silkpane.app 移至“应用程序”目录。首次打开时请参考下方说明。
+- **Windows**：解压后运行 Silkpane.exe。程序未签名，系统可能提示风险。视频播放依赖 Media Foundation。
+- **Linux**：解压后运行 `./silkpane`。PDF 依赖 Poppler GLib 和 Cairo，视频依赖 GStreamer 1.x 及解码插件。
 
 ### 在 macOS 上首次打开
 
@@ -45,6 +51,19 @@ Apple 芯片和 64 位 Arm 设备选 arm64，Intel 或 AMD 设备选 x64。下�
 
 ### 从源码编译
 
-在 macOS 或 Linux 准备 Go 1.27.5 和 Make，执行 `make build`，再运行 `./silkpane README.zh-CN.md`。开发后在本地执行 `make test`。
+在 macOS 或 Linux 准备 Go 1.27.5（已在 [go.mod](go.mod) 中固定 `toolchain`）和 Make：
 
-项目代码使用 [MIT 许可证](LICENSE)。[第三方依赖](docs/04-opensource-components.md)和[演示素材](test_file/Credits.md)保留各自的许可与署名。
+```sh
+make build
+./silkpane README.zh-CN.md
+```
+
+日常本地编译也可直接运行 `go build ./cmd/silkpane`。修改代码后请在本地运行 `make test`。延伸文档：[回归测试指南](testdata/README.md) · [架构设计](docs/02-architecture-and-design.md) · [性能与体积说明](docs/03-performance-roadmap-and-risks.md) · [发版说明](docs/releases.md)。
+
+## 反馈与问题提交
+
+如果遇到某个文件渲染或保存异常，欢迎提交 [GitHub Issue](https://github.com/lgqfhwy/silkpane/issues)，附上操作系统、架构以及最小化的合成或脱敏示例文件。**请勿上传包含个人或业务隐私的原始文档**，脱敏规范参见[回归测试指南](testdata/README.md)。
+
+## 许可与署名
+
+项目代码使用 [MIT 许可证](LICENSE)。界面基于 [MyGo](https://github.com/egoist/mygo) 构建，[第三方依赖](docs/04-opensource-components.md)和[演示素材](test_file/Credits.md)保留各自的许可与署名。
