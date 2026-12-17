@@ -598,7 +598,7 @@ The **Releases** sheet includes a simple model for these changes. Type a new wid
 
 ### A small release budget
 
-The same sheet records six executables built from a single revision with Go 1.27.5. The release check uses a strict upper bound of 15,000,000 bytes. Each row describes one build. A change in compiler, flags or dependencies can move the result.
+The same sheet records six executables built from a single revision with Go 1.27.5. The historical measurements below use the 15,000,000-byte limit in effect at that revision. Starting with v0.1.1, each executable and its archive must be under 20,000,000 bytes. Each row describes one build. A change in compiler, flags or dependencies can move the result.
 
 | System | CPU | Bytes | Room to limit |
 | --- | --- | --- | --- |

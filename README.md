@@ -1,14 +1,14 @@
 # Silkpane
 
-**A tiny text editor for the rest of your folder.**
+**A text editor under 20 MB for the rest of your folder.**
 
 Write Markdown and code. Check a spreadsheet, zoom in on a photo, or play a video from a PowerPoint slide without leaving the window.
 
 [Download a release](https://github.com/lgqfhwy/silkpane/releases) · [Try the sample files](test_file/Credits.md) · [Build from source](#build-from-source) · [简体中文](README.zh-CN.md)
 
-## A slide deck bigger than the editor
+## Try the sample files
 
-[Showcase.pptx](test_file/Showcase.pptx) is **18.4 MB**. Each Silkpane release executable is built to fit **under 15 MB**. Open the deck, jump to slide 10 and click the play button over Lake Bled. Press Esc to return to the slide. The clip is embedded, so you can try this offline.
+Open [Showcase.pptx](test_file/Showcase.pptx), jump to slide 10 and click the play button over Lake Bled. Press Esc to return to the slide. The clip is embedded, so you can try this offline.
 
 For another example, open [Studio.xlsx](test_file/Studio.xlsx). On the **Cut** sheet, change E5 from 4 to 3. The sequence gains a second. Undo the edit to restore the original cut.
 
@@ -29,15 +29,25 @@ Office support is partial. Use a copy when trying a complex document, especially
 
 ## Install the preview
 
-Choose **arm64** for Apple silicon or a 64-bit Arm device. Choose **x64** for a 64-bit Intel or AMD processor. Each release lists the archive and executable sizes in bytes. The 15 MB limit means 15,000,000 bytes per file. System libraries and sample documents are separate.
+Choose **arm64** for Apple silicon or a 64-bit Arm device. Choose **x64** for a 64-bit Intel or AMD processor. Each release executable and each download is under 20,000,000 bytes. System libraries and sample documents are separate.
 
 | System | Package | Requirements |
 | --- | --- | --- |
-| macOS | Extract the ZIP and move Silkpane.app to Applications. | PDFKit and AVFoundation. This preview has no Developer ID signature or notarization. Gatekeeper may block launch. |
+| macOS | Extract the ZIP and move Silkpane.app to Applications. | PDFKit and AVFoundation. See [first launch](#first-launch-on-macos) for Gatekeeper warnings. |
 | Windows | Extract the ZIP and run Silkpane.exe. | Media Foundation for video. The executable is unsigned and Windows may display a warning. |
 | Linux | Extract the tar.gz and run `./silkpane` from the extracted directory. | A graphical desktop, Poppler GLib and Cairo for PDFs, GStreamer 1.x and codecs for video. |
 
 Check your download against **SHA256SUMS** on the release page. Use `shasum -a 256 FILE` on macOS, `sha256sum FILE` on Linux or `Get-FileHash FILE` in PowerShell.
+
+### First launch on macOS
+
+Starting with v0.1.1, Silkpane uses an ad hoc signature to check the integrity of the app bundle. It does not verify the publisher. This preview has no Developer ID signature or Apple notarization.
+
+1. Download the matching ZIP from [Silkpane Releases](https://github.com/lgqfhwy/silkpane/releases). Verify the checksum, unzip it and drag **Silkpane.app** to **Applications**.
+2. Double-click **Silkpane**. If macOS cannot verify the developer, dismiss the alert.
+3. Only if you trust the source and the checksum matches, open **System Settings → Privacy & Security**. Find Silkpane, click **Open Anyway** if available and confirm **Open**. This exception applies to this app only.
+
+If the checksum differs or macOS reports damage or malware, stop and do not open the app. See [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445).
 
 ## Build from source
 
