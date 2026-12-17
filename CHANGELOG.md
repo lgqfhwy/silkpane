@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.1.1
+
+This preview fixes macOS bundle signatures for both Apple silicon (arm64) and Intel (x64). The packaging process now signs each complete app and verifies it after extracting the final ZIP.
+
+The ad hoc signature checks integrity. It does not identify the developer or provide Apple notarization. Gatekeeper may still block the first launch. See the [macOS installation guide](https://github.com/lgqfhwy/silkpane#first-launch-on-macos) before opening.
+
+Verify your archive against SHA256SUMS. Windows builds remain unsigned. Linux PDF viewing requires Poppler GLib and Cairo, and video playback requires system codecs.
+
 ## 0.1.0
 
 First preview of Silkpane for macOS, Windows and Linux on x64 and Arm64.

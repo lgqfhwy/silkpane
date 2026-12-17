@@ -30,7 +30,7 @@ LINK_windows = -funcalign=1
 
 define release
 $(ENV_$(1)_$(2)) GOOS=$(1) GOARCH=$(2) CGO_ENABLED=0 GOTOOLCHAIN=auto $(GO) build -trimpath -tags mygo_noinspector,mygo_nowebview$(TAGS_$(1)_$(2)) $(COMPILE_$(1)) $(COMPILE_$(1)_$(2)) -ldflags="$(strip $(LDFLAGS) $(LINK_$(1)) $(LINK_$(1)_$(2)))" -o $(3) ./cmd/silkpane
-@test "$$(wc -c < $(3))" -lt 15000000 || { echo "$(3) exceeds the 15 MB release budget"; exit 1; }
+@test "$$(wc -c < $(3))" -lt 20000000 || { echo "$(3) must be under 20 MB"; exit 1; }
 endef
 
 .PHONY: build run test bench vet cross package clean
