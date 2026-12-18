@@ -76,7 +76,18 @@ func (a *App) OpenFolder(dir string) {
 		a.refreshWindow()
 		return
 	}
+	changed := path != a.workspaceRoot
 	a.setWorkspace(path)
+	if changed {
+		// Only an explicit folder change retires tabs. Refreshing the tree
+		// or opening a file on its own must leave other documents alone.
+		for i := len(a.tabs) - 1; i >= 0; i-- {
+			d := a.tabs[i]
+			if d != a.closeDoc && !a.inWorkspace(d.Path) && !dirty(d) {
+				a.dropTab(i)
+			}
+		}
+	}
 	a.outlineOpen = false
 	a.folderMenuOpen = false
 	a.showSidebar = true

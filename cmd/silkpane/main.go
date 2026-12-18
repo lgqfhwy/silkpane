@@ -132,11 +132,13 @@ func main() {
 		}))
 
 		// Open any files passed via command line arguments.
+		var paths []string
 		for _, arg := range os.Args[1:] {
 			if _, err := os.Stat(arg); err == nil {
-				app.OpenPath(arg)
+				paths = append(paths, arg)
 			}
 		}
+		app.OpenPaths(paths)
 	})
 
 	if err := mygo.App.Run(); err != nil {

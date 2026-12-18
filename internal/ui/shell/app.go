@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -85,6 +86,26 @@ func (a *App) OpenPath(path string) {
 	a.openPath(path, false)
 }
 
+// OpenPaths switches folders first so a mixed selection keeps every file
+// the user explicitly chose, regardless of the order supplied by the OS.
+func (a *App) OpenPaths(paths []string) {
+	if len(paths) == 1 {
+		a.OpenPath(paths[0])
+		return
+	}
+	var files []string
+	for _, path := range paths {
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			a.OpenFolder(path)
+		} else {
+			files = append(files, path)
+		}
+	}
+	for _, path := range files {
+		a.OpenPath(path)
+	}
+}
+
 func (a *App) openPath(path string, replace bool) {
 	if path == "" {
 		return
@@ -156,7 +177,8 @@ func (a *App) canReplace(active *TabDoc) bool {
 	if active.Path == "" {
 		return active.Editor != nil && active.Editor.Buffer.Version() == 0 && active.Editor.Buffer.Len() == 0
 	}
-	if active.Kind == KindPDF {
+	// A draft retained across a folder switch needs an explicit save.
+	if active.Kind == KindPDF || !a.inWorkspace(active.Path) {
 		return false
 	}
 	if err := active.Save(active.Path); err != nil {
@@ -277,7 +299,7 @@ func (a *App) dropTab(idx int) {
 		parent = v.clip.parent
 	}
 	a.tabs[idx].Close()
-	a.tabs = append(a.tabs[:idx], a.tabs[idx+1:]...)
+	a.tabs = slices.Delete(a.tabs, idx, idx+1)
 	if idx < a.activeIdx {
 		a.activeIdx--
 	} else if a.activeIdx >= len(a.tabs) {
@@ -419,11 +441,7 @@ func (a *App) OpenDialog() {
 	if osutil.SupportsUnifiedOpen {
 		win.Update(func() {
 			osutil.ShowUnifiedOpenPanel("Open", func(paths []string) {
-				win.Update(func() {
-					for _, p := range paths {
-						a.OpenPath(p)
-					}
-				})
+				win.Update(func() { a.OpenPaths(paths) })
 			})
 		})
 		return
@@ -597,9 +615,7 @@ func (a *App) View(c *ui.Context) {
 	// Native drag & drop any file onto the window to open instantaneously!
 	a.fileDragOver = root.FileDragOver()
 	if dropped := root.DroppedFiles(); len(dropped) > 0 {
-		for _, p := range dropped {
-			a.OpenPath(p)
-		}
+		a.OpenPaths(dropped)
 	}
 
 	root.Children(func() {
@@ -624,8 +640,10 @@ func (a *App) View(c *ui.Context) {
 			a.paneWidth -= a.sidebarWidth
 			if next := a.activeDoc(); next != doc {
 				doc = next
-				doc.refreshEditor()
-				presenting = doc.Presenting
+				if doc != nil {
+					doc.refreshEditor()
+				}
+				presenting = doc != nil && doc.Presenting
 			}
 			leadPad = 14
 		}
