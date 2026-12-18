@@ -464,13 +464,21 @@ func TestSidebarOpenDocumentsAndDrop(t *testing.T) {
 		t.Fatal("implicit sibling workspace")
 	}
 	a.NewBlank(KindCode)
-	untitled := a.activeDoc()
 	tt := ui.NewTester(a.View, 1000, 680)
 	dir := t.TempDir()
 	if !tt.DropFiles(500, 400, dir) {
 		t.Fatal("folder drop rejected")
 	}
 	checkSearch(t, tt, false)
+	checkTabCount(t, a, tt, 0)
+	if tt.HasText("Open Documents") || tt.HasText("one.md") || a.workspaceRoot != dir {
+		t.Fatal("dropping a folder should clear the previous documents")
+	}
+	// Explicitly opening external documents still lists them above the tree.
+	a.OpenPath(path)
+	a.NewBlank(KindCode)
+	untitled := a.activeDoc()
+	tt.Frame()
 	if !tt.HasText("Open Documents") || a.workspaceRoot != dir {
 		t.Fatal("missing workspace or external tabs")
 	}
@@ -519,6 +527,88 @@ func TestSidebarOpenDocumentsAndDrop(t *testing.T) {
 	checkSearch(t, tt, true)
 	sidebarClick(t, tt, "Close Search")
 	checkSearch(t, tt, false)
+}
+
+func TestSwitchFolderFromRecentLocations(t *testing.T) {
+	a := NewApp()
+	next := filepath.Join(t.TempDir(), "Next")
+	target := workspaceFixture(t, next, "new.md", "# New")
+	a.OpenFolder(next)
+	old := t.TempDir()
+	a.OpenFolder(old)
+	a.OpenPath(workspaceFixture(t, old, "one.txt", "one"))
+	a.OpenPath(workspaceFixture(t, old, "two.txt", "two"))
+	tt := ui.NewTester(a.View, 1000, 680)
+	openWorkspaceMenu(t, tt)
+	sidebarClick(t, tt, "Next")
+	awaitSidebar(t, tt, func() bool { return tt.HasText("new.md") })
+	checkTabCount(t, a, tt, 0)
+	if a.activeDoc() != nil || a.displayed != nil || tt.HasText("Open Documents") || tt.HasText("two.txt") {
+		t.Fatal("recent folder left the previous document visible")
+	}
+	sidebarClick(t, tt, "new.md")
+	checkTabCount(t, a, tt, 1)
+	if a.activeDoc().Path != target {
+		t.Fatal("new folder's file did not become active")
+	}
+}
+
+func TestMixedFolderAndFileDrop(t *testing.T) {
+	a := NewApp()
+	old, next := t.TempDir(), t.TempDir()
+	a.OpenPath(workspaceFixture(t, old, "old.md", ""))
+	selected := workspaceFixture(t, old, "selected.md", "# Selected")
+	tt := ui.NewTester(a.View, 1000, 680)
+	if !tt.DropFiles(500, 400, selected, next) {
+		t.Fatal("mixed drop rejected")
+	}
+	checkTabCount(t, a, tt, 1)
+	if a.workspaceRoot != next || a.activeDoc().Path != selected {
+		t.Fatal("switching folders lost a file from the same selection")
+	}
+}
+
+func TestSwitchFolderKeepsUnsavedEdits(t *testing.T) {
+	old, next := t.TempDir(), t.TempDir()
+	a := NewApp()
+	a.OpenPath(workspaceFixture(t, old, "clean.md", "# Old"))
+	a.NewBlank(KindCode)
+	draft := a.activeDoc()
+	draft.Editor.Insert("untitled edit")
+	path := workspaceFixture(t, old, "table.csv", "original\n")
+	a.OpenPath(path)
+	table := a.activeDoc()
+	table.EditingCell, table.CellInput = true, "changed"
+	a.OpenFolder(next)
+	if !slices.Equal(a.tabs, []*TabDoc{draft, table}) || a.activeDoc() != table ||
+		draft.Editor.Buffer.String() != "untitled edit" || !table.Dirty || table.Workbook.GetInputText(0, 0, 0) != "changed" {
+		t.Fatal("switching folders should preserve only unsaved edits from the old folder")
+	}
+	a.openPath(workspaceFixture(t, next, "new.md", "# New"), true)
+	if len(a.tabs) != 3 || a.tabs[1] != table || !table.Dirty {
+		t.Fatal("opening a new file replaced an unsaved tab from another folder")
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "original\n" {
+		t.Fatalf("old file was modified: %q, %v", data, err)
+	}
+}
+
+func TestSwitchFolderKeepsMatchingTabs(t *testing.T) {
+	a := NewApp()
+	old, next := t.TempDir(), t.TempDir()
+	a.OpenPath(workspaceFixture(t, old, "old.md", ""))
+	a.OpenPath(workspaceFixture(t, next, "sub/kept.md", ""))
+	kept := a.activeDoc()
+	a.OpenFolder(old)
+	a.refreshFiles()
+	a.OpenFolder(filepath.Join(next, "missing"))
+	if a.workspaceRoot != old || len(a.tabs) != 2 || a.activeDoc() != kept {
+		t.Fatal("reopening, refreshing or failing to switch folders changed tabs")
+	}
+	a.OpenFolder(next)
+	if len(a.tabs) != 1 || a.activeDoc() != kept {
+		t.Fatal("switch should keep the tab already in the destination folder")
+	}
 }
 
 func TestSidebarResize(t *testing.T) {
