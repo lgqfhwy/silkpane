@@ -44,6 +44,7 @@ type App struct {
 	searchOptions                   searchOptions
 	workspaceRoot                   string
 	files                           workspaceTree
+	explorer                        explorerState
 	fileFilter                      string
 	filterFocused                   bool
 	dragWidth                       float32
@@ -531,6 +532,8 @@ func (a *App) ExportActivePDF() {
 func (a *App) ToggleSidebar() {
 	a.showSidebar = !a.showSidebar
 	if !a.showSidebar {
+		a.explorer.edit = nil
+		a.files.setScope("")
 		a.folderMenuOpen = false
 		a.searchOpen = false
 		a.fileFilter = ""
@@ -548,6 +551,8 @@ func (a *App) ToggleFileSearch() {
 }
 
 func (a *App) toggleSidebarSearch() {
+	a.explorer.edit = nil
+	a.files.setScope("")
 	a.folderMenuOpen = false
 	a.searchOpen = !a.showSidebar || !a.searchOpen
 	a.showSidebar = true
@@ -691,6 +696,7 @@ func (a *App) View(c *ui.Context) {
 
 	a.syncDocumentState()
 	a.closeDialog(c, pal)
+	a.deleteDialog(c, pal)
 	a.renderPalette(c)
 }
 

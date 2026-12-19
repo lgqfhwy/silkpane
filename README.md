@@ -20,6 +20,12 @@ The sample workspace lives in [`test_file/`](test_file/) inside this repository 
 - Open [Studio.xlsx](test_file/Studio.xlsx). On the **Cut** sheet, change E5 from 4 to 3 — the sequence gains a second. Undo the edit to restore the original cut.
 - To view the full-resolution photographs and clips referenced in [Silkpane.md](test_file/Silkpane.md), run `python3 scripts/fetch-showcase-media.py` from the repository root (see [Daylight credits](test_file/Credits.md)).
 
+## Manage files
+
+Right-click a folder or the space below the tree and choose **New File…**. Type a full name such as `main.py`, `LICENSE`, `report.docx`, `budget.xlsx` or `slides.pptx`. Press Enter to create it or Esc to cancel. **Find in Folder…** filters file names within that folder.
+
+Right-click a file to open it in a new tab or another app, duplicate it, or copy its path relative to the workspace. Cut and paste moves files within the workspace on the same volume. With the file tree focused, press **⌘Z** on macOS or **Ctrl+Z** elsewhere to undo the last rename or move. Deletion uses the system trash.
+
 ## What you can open
 
 | Files | What you can do |
