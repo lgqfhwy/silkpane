@@ -1,5 +1,18 @@
 # Release notes
 
+## 0.1.3
+
+This preview fixes folder switching. Opening a different folder closes unmodified tabs outside that folder, clearing them from the tab bar and the Open Documents list. Tabs inside the new folder stay open.
+
+- Unsaved edits stay open, including drafts and pending spreadsheet cell edits. Selecting a file in the new folder leaves those outside edits unsaved until you choose to save them.
+- Selecting files and a folder together keeps the selected files open. Refreshing or reopening the current folder preserves your tabs.
+
+### Downloads and limitations
+
+Choose arm64 for Apple silicon or other 64-bit Arm systems and x64 for 64-bit Intel or AMD systems. Verify the archive against **SHA256SUMS** before extracting it.
+
+macOS apps are ad hoc signed and have no Apple notarization. See the [macOS installation guide](https://github.com/lgqfhwy/silkpane#first-launch-on-macos). Windows and Linux builds are unsigned. PDF viewing is unavailable on Windows and requires Poppler GLib and Cairo on Linux. Video playback depends on system codecs.
+
 ## 0.1.2
 
 Public preview of Silkpane for macOS, Windows and Linux on x64 and arm64 — a pure-Go desktop text editor under 20 MB with no Electron or WebView.
