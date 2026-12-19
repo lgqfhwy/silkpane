@@ -173,7 +173,7 @@ func TestSidebarWithoutFolder(t *testing.T) {
 		t.Fatal("unexpected empty recent locations section")
 	}
 	sidebarClick(t, tt, "New File")
-	checkSelection(t, tt, ui.RoleTreeItem, "Untitled.md •", true)
+	checkSelection(t, tt, ui.RoleTreeItem, "Untitled.txt •", true)
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	tt.Type("untitled")
 	checkSearch(t, tt, true)
@@ -255,6 +255,12 @@ func TestSidebarWorkspace(t *testing.T) {
 	workspaceFixture(t, dir, "Untitled.md", "keep me")
 	openWorkspaceMenu(t, tt)
 	sidebarClick(t, tt, "New File")
+	nameItem(t, tt, "File name", "Untitled.md")
+	if !tt.Focused("File name") {
+		t.Fatal("name collision dismissed the input")
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	nameItem(t, tt, "File name", "Untitled 2.md")
 	awaitSidebar(t, tt, func() bool { return a.activeDoc().Title == "Untitled 2.md" && a.files.root.Loaded })
 	checkTabCount(t, a, tt, 1)
 	checkSelection(t, tt, ui.RoleTreeItem, "Untitled 2.md", true)
@@ -447,6 +453,7 @@ func TestSidebarNewFileCommitsPendingCell(t *testing.T) {
 	}
 	openWorkspaceMenu(t, tt)
 	sidebarClick(t, tt, "New File")
+	nameItem(t, tt, "File name", "Untitled.md")
 	checkTabCount(t, a, tt, 1)
 	if a.activeDoc().Path != filepath.Join(dir, "Untitled.md") {
 		t.Fatal("new workspace file did not open")
@@ -1328,6 +1335,7 @@ func TestWorkspaceMenuSortAndRecentLocations(t *testing.T) {
 	sidebarClick(t, tt, "Close Search")
 	sidebarClick(t, tt, "alpha.md")
 	choose("New File")
+	nameItem(t, tt, "File name", "Untitled.md")
 	checkTabCount(t, a, tt, 1)
 	if a.activeDoc() == nil || a.activeDoc().Path != filepath.Join(dir, "Untitled.md") {
 		t.Fatal("menu did not create a file in the active workspace")

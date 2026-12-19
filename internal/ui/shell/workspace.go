@@ -41,7 +41,7 @@ type workspaceTree struct {
 	search         chan dirResult
 	cancelIndex    context.CancelFunc
 	index, matches []*fsEntry
-	query          string
+	query, scope   string
 	options        searchOptions
 	pattern        *regexp.Regexp
 	order          workspaceOrder
@@ -56,6 +56,9 @@ func (a *App) setWorkspace(path string) {
 		a.recentWorkspaces = slices.Delete(a.recentWorkspaces, i, i+1)
 	}
 	a.recentWorkspaces = append([]string{path}, a.recentWorkspaces[:min(5, len(a.recentWorkspaces))]...)
+	if path != a.workspaceRoot {
+		a.explorer = explorerState{copying: a.explorer.copying}
+	}
 	a.workspaceRoot = path
 	a.files = workspaceTree{order: a.files.order, root: &fsEntry{Path: path, Name: filepath.Base(path), IsDir: true, Expanded: true}, expanded: make(map[string]bool)}
 	a.fileFilter = ""
@@ -76,6 +79,7 @@ func (a *App) OpenFolder(dir string) {
 		a.refreshWindow()
 		return
 	}
+	a.explorer.edit = nil
 	changed := path != a.workspaceRoot
 	a.setWorkspace(path)
 	if changed {
@@ -294,13 +298,17 @@ func (w *workspaceTree) filtered(wake func()) []*fsEntry {
 		done := make(chan dirResult, 1)
 		w.search = done
 		order := w.order
+		root := w.root.Path
+		if w.scope != "" {
+			root = w.scope
+		}
 		go func(root string) {
 			result := order.indexFiles(ctx, root)
 			if ctx.Err() == nil {
 				done <- result
 				wake()
 			}
-		}(w.root.Path)
+		}(root)
 	}
 	select {
 	case result := <-w.search:
@@ -321,7 +329,7 @@ func (w *workspaceTree) filtered(wake func()) []*fsEntry {
 			candidates = w.rows
 		}
 		for _, e := range candidates {
-			if !e.IsDir && w.matchesName(e.Name) {
+			if !e.IsDir && (w.scope == "" || containsPath(w.scope, e.Path)) && w.matchesName(e.Name) {
 				w.matches = append(w.matches, e)
 			}
 		}
@@ -334,49 +342,18 @@ func (a *App) refreshFiles() {
 		return
 	}
 	rootExpanded := a.files.root.Expanded
-	expanded, filter := a.files.expanded, a.fileFilter
+	expanded, filter, scope := a.files.expanded, a.fileFilter, a.files.scope
 	a.setWorkspace(a.workspaceRoot)
 	a.files.root.Expanded = rootExpanded
-	a.files.expanded, a.fileFilter = expanded, filter
+	a.files.expanded, a.fileFilter, a.files.scope = expanded, filter, scope
 }
 
 func (a *App) newWorkspaceFile() {
 	if a.workspaceRoot == "" {
-		a.openTextTab("Untitled.md", KindMarkdown, "")
+		a.openTextTab("Untitled.txt", KindCode, "")
 		return
 	}
-	for n := 1; ; n++ {
-		name := "Untitled.md"
-		if n > 1 {
-			name = fmt.Sprintf("Untitled %d.md", n)
-		}
-		path := filepath.Join(a.workspaceRoot, name)
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
-		if os.IsExist(err) {
-			continue
-		}
-		if err == nil {
-			err = f.Close()
-		}
-		if err != nil {
-			a.fail(err.Error())
-			return
-		}
-		a.fileFilter = ""
-		a.refreshFiles()
-		a.openPath(path, true)
-		// This path was just created by New File. Existing empty files still open for reading.
-		if d := a.activeDoc(); d != nil && d.Path == path && d.Kind == KindMarkdown {
-			d.setMarkdownReading(false)
-		}
-		return
-	}
+	a.startName(a.workspaceRoot, nil, false)
 }
 
-func (a *App) inWorkspace(path string) bool {
-	if path == "" || a.workspaceRoot == "" {
-		return false
-	}
-	rel, err := filepath.Rel(a.workspaceRoot, path)
-	return err == nil && filepath.IsLocal(rel)
-}
+func (a *App) inWorkspace(path string) bool { return containsPath(a.workspaceRoot, path) }

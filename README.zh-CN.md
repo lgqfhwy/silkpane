@@ -20,6 +20,12 @@
 - 打开 [Studio.xlsx](test_file/Studio.xlsx)，在 **Cut** 工作表中把 E5 从 4 改成 3，观察总时长增加一秒，再撤销修改。
 - 如需查看 [Silkpane.md](test_file/Silkpane.md) 中引用的高清原图和视频片段，可在仓库根目录执行 `python3 scripts/fetch-showcase-media.py`（详见[素材说明与署名](test_file/Credits.md)）。
 
+## 文件管理
+
+右键点击文件夹或文件树下方的空白处，选择 **New File…**，直接输入完整文件名，例如 `main.py`、`LICENSE`、`report.docx`、`budget.xlsx` 或 `slides.pptx`。按 Enter 创建，按 Esc 取消。选择 **Find in Folder…** 可在该文件夹内按文件名搜索。
+
+右键点击文件，可在新标签页或其他应用中打开、创建副本、复制工作区相对路径。剪切和粘贴可以在工作区的同一磁盘卷内移动文件。焦点在文件树时，按 **⌘Z**（macOS）或 **Ctrl+Z**（Windows 和 Linux）可撤销最近一次重命名或移动。删除操作会使用系统废纸篓或回收站。
+
 ## 支持的文件
 
 - **Markdown** 支持阅读、大纲、实时预览、源码编辑和本地媒体。已有文件默认以阅读模式打开——把鼠标移到标题栏，点击铅笔进入编辑，点击书本返回阅读。

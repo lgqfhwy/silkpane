@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.1.4
+
+Manage files from the Files sidebar. Right-click a file, a folder or the space below the tree to see actions for that location.
+
+- Enter a name and extension directly in the tree to create text files, code, spreadsheets, presentations and Word documents. Press Escape to cancel.
+- Open files in another tab or application, copy absolute or workspace-relative paths, filter file names within a folder, and collapse the tree.
+- Cut, copy, paste, duplicate and rename files. Moves preserve open tabs and edits. Deletion asks for confirmation and uses the system trash. Save or close modified documents before deleting their folder.
+
+macOS builds are ad hoc signed and unnotarized. Windows and Linux builds are unsigned. Verify downloads against SHA256SUMS.
+
 ## 0.1.3
 
 This preview fixes folder switching. Opening a different folder closes unmodified tabs outside that folder, clearing them from the tab bar and the Open Documents list. Tabs inside the new folder stay open.

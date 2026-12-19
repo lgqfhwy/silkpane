@@ -19,6 +19,10 @@ const (
 )
 
 func (a *App) renderSidebar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH float32) {
+	if a.outlineOpen {
+		a.files.setScope("")
+		a.explorer.edit = nil
+	}
 	if !doc.hasOutline() {
 		a.outlineOpen = false
 	}
@@ -49,6 +53,7 @@ func (a *App) renderSidebar(c *ui.Context, doc *TabDoc, pal theme.Palette, barH 
 				toggle := sidebarButton(c.Key("mode"), pal, action).Absolute().Left(10).Top(4)
 				toggle.Children(func() { sidebarIcon(c, icon, pal.Text) })
 				if toggle.Clicked() {
+					a.explorer.edit = nil
 					a.outlineOpen = !a.outlineOpen
 					a.searchOpen = false
 					a.fileFilter = ""
@@ -224,7 +229,7 @@ func (a *App) renderFiles(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 	w.setFilter(query, a.searchOptions)
 	var docs []*TabDoc
 	for _, d := range a.tabs {
-		if !a.inWorkspace(d.Path) && w.matchesName(d.filename()) {
+		if w.scope == "" && !a.inWorkspace(d.Path) && w.matchesName(d.filename()) {
 			docs = append(docs, d)
 		}
 	}
@@ -247,27 +252,54 @@ func (a *App) renderFiles(c *ui.Context, doc *TabDoc, pal theme.Palette) {
 		}
 	}
 	if w.root != nil {
+		if a.explorer.copying {
+			sidebarHint(c, pal, "Copying…")
+		}
 		wake := c.Services().Invalidate
 		rows := w.visible(wake)
 		listKey := "workspace-tree"
-		if query != "" {
+		search := query != "" || w.scope != ""
+		if w.scope != "" {
+			rel, _ := filepath.Rel(a.workspaceRoot, w.scope)
+			sidebarHint(c, pal, "In "+rel)
+		}
+		var listState *ui.ListState
+		if search {
 			listKey = "workspace-search"
 			rows = w.filtered(wake)
+		} else {
+			rows = a.editingRows(rows)
+			listState = &a.explorer.list
 		}
 		if w.err != nil {
 			sidebarHint(c, pal, "Could not read folder")
 		} else if query != "" && w.search == nil && len(rows) == 0 && len(docs) == 0 {
 			sidebarHint(c, pal, "No matching files")
 		}
-		ui.List(c.Key(listKey), nil, len(rows)).Label("Workspace files").FillWidth().Grow(1).PaddingBottom(footerHeight).
-			ItemKey(func(i int) any { return rows[i].Path }).Rows(func(row ui.ListRow) {
+		list := ui.List(c.Key(listKey), listState, len(rows)).Label("Workspace files").FillWidth().Grow(1).PaddingBottom(footerHeight)
+		if !search {
+			list.Focusable().ContextMenu(func(m *ui.Menu) { a.fileMenu(c, m, w.root, false) })
+			if a.explorer.focusTree {
+				list.Focus()
+				a.explorer.focusTree = false
+			}
+			if a.explorer.edit == nil && !a.explorer.copying && list.Shortcut(ui.Cmd, ui.KeyZ) {
+				a.fileError(a.undoMove())
+			}
+		}
+		list.ItemKey(func(i int) any { return rows[i].Path }).Rows(func(row ui.ListRow) {
 			e := rows[row.Index]
 			depth := e.Depth
-			if query != "" {
+			if edit := a.explorer.edit; edit != nil && e.Path == edit.original {
+				a.nameRow(row.Context, e, pal)
+				return
+			}
+			if search {
 				depth = 0
 			}
 			active := doc != nil && e.Path == doc.Path
 			item := fileRow(row.Context, pal, e, depth, active, active && doc.Dirty).Tooltip(e.Path)
+			item.ContextMenu(func(m *ui.Menu) { a.fileMenu(row.Context, m, e, search) })
 			if e.IsDir {
 				item.Expanded(e.Expanded)
 			}
